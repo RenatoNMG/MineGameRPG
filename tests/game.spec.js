@@ -16,10 +16,54 @@ test.beforeEach(async ({ page }) => {
 test.afterEach(() => { expect(errors, "O jogo não deve gerar erros no console").toEqual([]); });
 
 async function begin(page) {
+  await page.locator("section", { hasText: "A Fogueira" }).getByRole("button", { name: "Começar" }).click();
   await page.getByRole("button", { name: "Acender a fogueira" }).click();
   await page.getByRole("button", { name: "Continuar" }).click();
   await expect(page.locator("#era-name")).toHaveText("Era Primitiva");
 }
+
+async function beginCity(page) {
+  await page.locator("section", { hasText: "A Cidade" }).getByRole("button", { name: "Começar" }).click();
+  await page.getByRole("button", { name: "Descer do ônibus" }).click();
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await expect(page.locator("#era-name")).toHaveText("Miseráveis");
+}
+const cityplay = (page, fn) => page.evaluate(async (f) => (await import("/tests/cityplay.js"))[f](minegame), fn);
+
+test("Cidade: do primeiro bico à fábrica própria", async ({ page }) => {
+  test.setTimeout(120_000);
+  await beginCity(page);
+  expect(await cityplay(page, "audit")).toEqual([]);
+  expect(await cityplay(page, "play")).toEqual([]);
+  expect(await cityplay(page, "audit")).toEqual([]);
+  await shot(page, "cidade");
+});
+
+test("Cidade: dois jogadores na mesma tela", async ({ page }) => {
+  test.setTimeout(90_000);
+  await beginCity(page);
+  expect(await cityplay(page, "duo")).toEqual([]);
+  await shot(page, "dois-jogadores");
+});
+
+test("Cidade: empresa sem caixa vai à falência", async ({ page }) => {
+  await beginCity(page);
+  expect(await cityplay(page, "broke")).toEqual([]);
+});
+
+test("Cidade: a economia se sustenta sem o jogador", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/tests/sim.html");
+  const s = await page.evaluate(async () => {
+    const { createCity } = await import("/tests/city.js");
+    const c = createCity(1);
+    for (let d = 0; d < 80; d++) { c.advance(24); if (d % 10 === 0) await new Promise((r) => setTimeout(r)); }
+    return { pop: c.people.length, shops: c.shops().length, hungry: c.people.filter((p) => p.food < 15).length / c.people.length };
+  });
+  expect(s.pop).toBeGreaterThan(55);
+  expect(s.shops).toBeGreaterThanOrEqual(5);
+  expect(s.hungry).toBeLessThan(0.1);
+});
 
 test("começa um jogo novo e anda pelo teclado", async ({ page }) => {
   await expect(page).toHaveTitle("As Minas de Eldor");

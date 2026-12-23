@@ -57,11 +57,14 @@ export class Builder {
     const here = `${this.c}:${this.r}`;
     const t = this.tool();
     if (seat.input.held && here !== this.last && t && ["wall", "floor", "erase"].includes(t.t) && this.tab !== "comodo") { this.last = here; this.apply(t, true); }
+    // Cômodo: dois cliques nos cantos ou arrastar de um canto ao outro.
+    if (this.tab === "comodo" && this.anchor && this.dragging && !seat.input.held && t && (this.c !== this.anchor[0] || this.r !== this.anchor[1])) this.apply(t);
+    this.dragging = !!seat.input.held;
     if (!seat.input.held) this.last = "";
   }
   action(name, v) {
     if (name === "escape") { if (this.anchor || this.carry) { if (this.carry) this.drop(); this.anchor = null; } else this.close(); return true; }
-    if (name === "act" || name === "interact" || name === "tap") { if (name === "tap") this.play(0); const t = this.tool(); if (t) { this.last = `${this.c}:${this.r}`; this.apply(t); } return true; }
+    if (name === "act" || name === "interact" || name === "tap") { if (name === "tap" || v === "mouse") this.play(0); const t = this.tool(); if (t) { this.last = `${this.c}:${this.r}`; this.apply(t); if (v === "mouse") this.dragging = true; } return true; }
     if (name === "remove") { this.apply({ t: "erase" }); return true; }
     if (name === "rotate") { this.flip = !this.flip; this.refresh(); return true; }
     if (name === "piece") { const list = this.options(); const i = list.indexOf(list.find((o) => o.id === this.tool()?.id)); this.choose(list[(i + v + list.length) % list.length]?.id); return true; }

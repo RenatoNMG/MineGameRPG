@@ -5,7 +5,7 @@ import { SHOPS, ROLES } from "../../data/companies.js";
 import { recipeById } from "../../data/recipes.js";
 import { levelOf } from "../../data/professions.js";
 import { isShop, priceOf, costOf, partsCost, recipesFor } from "../../play/CityActions.js";
-import { onSale, clerks } from "../../city/Shops.js";
+import { onSale, clerks, kitchens } from "../../city/Shops.js";
 import { fieldRecipes, roomOf, margin } from "../../city/Industry.js";
 import { slotsOf, openings } from "../../city/Work.js";
 import { LABELS, profitOf, profitAvg, POWER } from "../../city/Books.js";
@@ -33,7 +33,7 @@ function status(g, b) {
   if (b.biz?.open === false) out.push("Portas fechadas por sua ordem.");
   if (b.biz && isShop(b) && !b.workers.some((id) => s.person(id)?.job?.role === "atendente") && clerks(s, b) < 1) out.push("Sem atendente: ninguém consegue comprar. Contrate ou fique no balcão.");
   if ((b.machines?.length || !b.lot) && !b.workers.length) out.push("Sem equipe: as máquinas estão paradas.");
-  if (b.dark) out.push("Luz cortada."); if ((b.machines || []).some((o) => o.broken)) out.push("Há máquina quebrada."); if (total(b.stock) > roomOf(b) * 0.95) out.push("Estoque lotado: venda ou ponha caixotes.");
+  if (b.dark) out.push("Luz cortada."); if ([...(b.machines || []), ...kitchens(b)].some((o) => o.broken)) out.push("Há máquina quebrada."); if (total(b.stock) > roomOf(b) * 0.95) out.push("Estoque lotado: venda ou ponha caixotes.");
   const need = Object.entries(g.act.feedPlan(b, 1)).filter(([id, q]) => have(b.stock, id) < q * 0.3).map(([id]) => ITEMS[id].name.toLowerCase()); if (need.length) out.push(`Faltam insumos: ${need.join(", ")}.`);
   const boss = slots.some((q) => q.role === "gerente") ? (b.biz?.managed >= s.day ? "O gerente cuida de compras, preços livres e consertos." : "Contrate um gerente e as compras e consertos ficam por conta dele.") : b.lot ? "Uma mesa de escritório abre a vaga de gerente: ele compra, repõe e conserta sozinho." : "";
   return `${out.length ? `<ul class="alerts">${out.map((t) => `<li>${t}</li>`).join("")}</ul>` : ""}${boss ? `<p class="hint">${boss}</p>` : ""}`;
@@ -41,8 +41,9 @@ function status(g, b) {
 
 function shop(g, b) {
   const { s } = g; const z = b.biz; const def = SHOPS[z.kind]; const off = !g.act.canManage(b);
-  return `<h3>Vitrine e preços</h3><div class="row">${cbtn(z.open === false ? "Fechada" : "Aberta das 8h às 21h", "toggle", { b: b.id }, { cls: z.open === false ? "" : "on" })}${def.serve ? "" : cbtn("Repor prateleiras", "restock", { b: b.id }, { off })}</div>
-    <div class="scroll-x"><table class="trade"><thead><tr><th>Produto</th><th>Custo</th><th>Seu preço</th><th>Vende por dia</th><th>Exposto</th><th>Estoque</th>${def.serve ? "" : "<th>Comprar</th>"}</tr></thead><tbody>${def.items.map((id) => { const c = costOf(s, id); const v = priceOf(s, b, id); const m = v / c - 1; return `<tr><td><span class="ware">${icon(id)}<span>${ITEMS[id].name}</span></span></td><td>${num(c, 1)}</td><td><div class="row tight">${cbtn("−", "price", { b: b.id, id, k: 0.95 }, { off })}<b class="${m < 0 ? "down" : ""}">${num(v, 1)}</b>${cbtn("+", "price", { b: b.id, id, k: 1.05 }, { off })}<small>${m >= 0 ? "+" : ""}${num(m * 100)}%</small></div></td><td>${num(z.sold?.[id], 1)}${z.miss?.[id] ? ` <small class="up">faltou ${num(z.miss[id])}</small>` : ""}</td><td>${qty(onSale(b, id))}</td><td>${qty(b.stock[id] || 0)}</td>${def.serve ? "" : `<td><div class="row tight">${[5, 20].map((n) => cbtn(n, "order", { b: b.id, id, n }, { off })).join("")}</div></td>`}</tr>`; }).join("")}</tbody></table></div>`;
+  const cook = kitchens(b).filter((o) => o.broken || (o.wear || 0) > 0.05).map((o) => `<div class="mini"><span><b>${FURNITURE[o.type].name}</b><small>${o.broken ? "quebrado: a cozinha parou" : `gasto ${num(o.wear * 100)}%`}</small></span>${cbtn(`Consertar: ${g.coins(partsCost(s, o) * Math.max(0.2, o.wear || 0))}`, "fix", { b: b.id, o: o.id }, { off })}</div>`).join("");
+  return `${cook ? `<h3>Cozinha</h3><div class="lines">${cook}</div>` : ""}<h3>Vitrine e preços</h3><div class="row">${cbtn(z.open === false ? "Fechada" : "Aberta", "toggle", { b: b.id }, { cls: z.open === false ? "" : "on" })}${def.serve ? "" : [["manhã", "8h às 17h"], ["meio", "9h30 às 18h30"], ["tarde", "11h30 às 20h30"]].map(([v, n]) => cbtn(n, "turn", { b: b.id, v }, { off, cls: (z.turn || "meio") === v ? "on" : "" })).join("")}${def.serve ? "" : cbtn("Repor prateleiras", "restock", { b: b.id }, { off })}</div>
+    <div class="scroll-x"><table class="trade priced"><thead><tr><th>Produto</th><th>Custo</th><th>Seu preço</th><th>Vende por dia</th><th>Exposto</th><th>Estoque</th>${def.serve ? "" : "<th>Comprar</th>"}</tr></thead><tbody>${def.items.map((id) => { const c = costOf(s, id); const v = priceOf(s, b, id); const m = v / c - 1; return `<tr><td><span class="ware">${icon(id)}<span>${ITEMS[id].name}</span></span></td><td>${num(c, 1)}</td><td><div class="row tight">${cbtn("−", "price", { b: b.id, id, k: 0.95 }, { off })}<b class="${m < 0 ? "down" : ""}">${num(v, 1)}</b>${cbtn("+", "price", { b: b.id, id, k: 1.05 }, { off })}<small>${m >= 0 ? "+" : ""}${num(m * 100)}%</small></div></td><td>${num(z.sold?.[id], 1)}${z.miss?.[id] ? ` <small class="up">faltou ${num(z.miss[id])}</small>` : ""}</td><td>${qty(onSale(b, id))}</td><td>${qty(b.stock[id] || 0)}</td>${def.serve ? "" : `<td><div class="row tight">${[5, 20].map((n) => cbtn(n, "order", { b: b.id, id, n }, { off })).join("")}</div></td>`}</tr>`; }).join("")}</tbody></table></div>`;
 }
 
 function plant(g, b) {

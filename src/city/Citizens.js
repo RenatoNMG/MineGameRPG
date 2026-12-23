@@ -16,7 +16,7 @@ import { isSolidTile } from "../world/tiles.js";
  * MORADORES — o dia de cada um: dormir na própria cama, tomar banho, cumprir turno, comprar, comer fora, conviver.
  * O tempo livre vai para a necessidade mais baixa, com os móveis que a casa tem.
  */
-export const shiftOf = (b) => (b.site ? [7, 16] : isShop(b) ? (SHOPS[b.biz.kind].serve ? [11, 20.5] : b.id % 2 ? [8, 17] : [11, 20]) : b.lot ? [7.5, 16] : [6.5, 15]);
+export const shiftOf = (b) => (b.site ? [7, 16] : isShop(b) ? (SHOPS[b.biz.kind].serve ? [11, 20.5] : b.biz.turn === "tarde" ? [11.5, 20.5] : b.biz.turn === "manhã" ? [8, 17] : [9.5, 18.5]) : b.lot ? [7.5, 16] : [6.5, 15]);
 export const dayOff = (s, p) => (s.day + p.id) % 7 === 0;
 const lag = (p) => ((p.id * 37) % 10) / 16;
 
@@ -63,7 +63,7 @@ function work(s, p, h) {
   const b = s.building(p.job.b); if (!b) { p.job = null; return; } const slot = postOf(s, b, p);
   if (p.post !== b.id) { p.post = b.id; p.dir = "up"; } const [from] = shiftOf(b); if (s.hour < from) return;
   doShift(s, p, b, slot, h);
-  if (p.lunch !== s.day && s.hour > 12 && s.hour < 14) { p.lunch = s.day; if ((p.id * 3 + s.day) % 5 < 1 + (p.cls || 0)) { const r = chooseTable(s, p); if (r) dineOut(s, p, r); } } // Marmita entregue no trabalho.
+  if (p.lunch !== s.day && s.hour > 12 && s.hour < 14) { p.lunch = s.day; if ((p.id * 3 + s.day) % 5 < 2 + (p.cls || 0)) { const r = chooseTable(s, p); if (r) dineOut(s, p, r); } } // Marmita entregue no trabalho.
   if ((b.site || !b.lot) && s.rnd() < h * 0.7) goPost(s, p, b);
 }
 /** Uma fatia do turno: vale igual para NPCs e para quem joga. */

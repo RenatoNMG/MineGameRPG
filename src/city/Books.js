@@ -62,7 +62,7 @@ export function closeDay(s, b) {
 
 export function bankrupt(s, b) {
   const boss = s.person(s.bossId(b)); const name = s.nameOf(b);
-  s.log(`${name} faliu${boss ? `: era de ${boss.you ? "você" : boss.name}` : ""}.`, "bad"); s.failed = (s.failed || 0) + 1;
+  s.log(`${name} faliu${boss ? `: era de ${boss.name}` : ""}.`, "bad"); s.failed = (s.failed || 0) + 1;
   shut(s, b); if (boss) { boss.rep = Math.max(0, boss.rep - 3); boss.failed = s.day; if (boss.you) s.emit("bankrupt", { p: boss, name }); }
 }
 /** Fecha as portas: a equipe sai, o estoque vai ao atacado e o imóvel fica vago. */

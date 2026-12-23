@@ -139,7 +139,8 @@ export class City extends Society {
     for (const b of this.buildings) if (b.owner !== "town" && b.land) { const o = this.person(b.owner); const q = o ? Math.min(o.money, this.zoneLand(b) * 0.0012) : 0; if (q) { o.money -= q; v.collect(q); if (o.you) this.finance("IPTU", -q, o); } }
     for (const p of this.people) if (p.bank) { const a = p.bank; if (a.deposit > 0) a.deposit += Math.min(a.deposit * 0.003, Math.max(0, v.cash)); }
     if (v.cash < 800) { v.minted += 800 - v.cash; v.cash = 800; } // O que sobra no cofre volta às ruas: metade em renda cidadã, igual para todos.
-    if (v.cash > 3500) { const list = this.adults(); const q = v.pay((v.cash - 3500) * 0.35) / Math.max(1, list.length); v.dividend = q; for (const p of list) { p.money += q; if (p.you) this.finance("Renda cidadã", q, p); } } else v.dividend = 0;
+    if (v.cash > 3500) { const list = this.adults().filter((p) => !p.away && p.home != null); // Só quem tem endereço recebe a sobra da prefeitura.
+      const q = v.pay((v.cash - 3500) * 0.35) / Math.max(1, list.length); v.dividend = q; for (const p of list) { p.money += q; if (p.you) this.finance("Renda cidadã", q, p); } } else v.dividend = 0;
     if (this.day % 16 === 0) v.elect();
   }
   pay(who, n, label) { const o = this.person(who); if (o) { o.money += n; o.earned += n * 0.5; if (o.you) this.finance(label, n, o); } else this.gov.collect(n); }

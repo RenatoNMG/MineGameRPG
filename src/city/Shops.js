@@ -7,7 +7,7 @@ import { clamp, TILE } from "../core/util.js";
 import { doorOf } from "../sim/Agents.js";
 import { eat, ADULT } from "../sim/People.js";
 import { effort } from "./Work.js";
-import { source, fund, book, wagePolicy } from "./Books.js";
+import { source, fund, book, wagePolicy, repair } from "./Books.js";
 import { SHIFT } from "./Industry.js";
 
 /*
@@ -35,6 +35,8 @@ export const appealOf = (b) => clamp((b.comfort || 0) * 0.35 + (b.biz.fame || 0)
 
 /* ---------- Loja ---------- */
 export function planShop(s, b) {
+  // Lojas do mesmo ramo se revezam: uma abre cedo, a outra fecha tarde. Sozinha no ramo, fica no meio do dia.
+  const rivals = s.shops().filter((x) => x.biz.kind === b.biz.kind).sort((x, y) => x.id - y.id); if (s.person(s.bossId(b))?.you ? !b.biz.turn : true) b.biz.turn = rivals.length < 2 ? "meio" : rivals.indexOf(b) % 2 ? "tarde" : "manhã";
   const boss = s.person(s.bossId(b)); const z = b.biz; const def = SHOPS[z.kind]; const managed = !boss?.you || z.managed === s.day; const sold = (z.sold ||= {}); z.prices ||= {}; z.markup ||= 1.5;
   for (const o of kitchens(b)) { const dish = COOK[z.kind] || o.recipe || "snack"; if (o.recipe !== dish) { o.recipe = dish; z.plan = (z.plan || 0) + 1; } }
   if (!managed) return;
@@ -45,6 +47,7 @@ export function planShop(s, b) {
     const est = n * s.market.price(id) * 1.1; if (b.till < est) fund(s, b, est - b.till); const got = source(s, b, id, n); cost += est; if (got < n * 0.5) lack++;
   }
   for (const o of kitchens(b)) { const r = recipeById[o.recipe]; const out = r.out[o.recipe]; const want = (Math.min(60, (sold[o.recipe] ?? 12) * 1.5 + 6) - have(b.stock, o.recipe)) / out; if (want > 0) for (const [id, q] of Object.entries(r.in)) { const n = q * want - have(b.stock, id); if (n > 0) { const est = n * s.market.price(id) * 1.1; if (b.till < est) fund(s, b, est - b.till); source(s, b, id, n); } } }
+  for (const o of kitchens(b)) if (o.broken || (o.wear || 0) > 0.55) repair(s, b, o);
   arrange(s, b);
   if (boss?.you) return;
   const value = Object.entries(sold).reduce((v, [id, q]) => v + q * (priceOf(s, b, id) - costOf(s, id)), 0); wagePolicy(s, b, Math.max(b.workers.length < 1 + kitchens(b).length ? s.wageAvg * 1.75 : s.minWage, (value * 0.7) / (SHIFT * Math.max(1, b.workers.length))));

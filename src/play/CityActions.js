@@ -114,6 +114,8 @@ export class CityActions extends Actions {
     const { s, you, g } = this; const outside = you.home == null || !this.near(s.building(you.home)); if (outside) you.restRate = 5.5; const cash = you.money; const e = super.sleep();
     if (!e && outside && you.home == null && s.rnd() < 0.14 && cash > 4) { const q = cash * 0.2; you.money -= q; s.market.cash += q; s.finance("Roubado", -q); g.toast(`Dormindo na rua, levaram ${g.coins(q)} do seu bolso.`); } if (!e && outside) you.hyg = Math.max(0, you.hyg - 12); return e;
   }
+  /** Turno da equipe da loja: manhã, meio do dia ou tarde. */
+  turn(b, d) { const e = this.boss(b); if (e) return e; b.biz.turn = d.v; return null; }
   askRent(b, d) { b.rent = clamp(rentOf(this.s, b) * +d.k, this.s.unit * 0.02, this.s.unit * 2); return null; }
 
   /* ---------- Imóveis ---------- */

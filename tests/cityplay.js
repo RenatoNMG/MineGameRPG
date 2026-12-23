@@ -1,4 +1,5 @@
 import { doorOf } from "../src/sim/Agents.js";
+import { shut } from "../src/city/Books.js";
 import { recipeById } from "../src/data/recipes.js";
 
 /* ROTEIRO DA CIDADE — percorre o jogo como um jogador faria e devolve o que deu errado (lista vazia = tudo certo). */
@@ -41,4 +42,22 @@ export function play(g) {
   you().money += 4000; at(hall); const ind = s().buildings.find((b) => b.zone === "ind" && !b.biz && !b.site && b.tenant == null && (b.owner === "town" || b.area)); if (ind) { if (!ind.area) { ok("terreno industrial", act().buyPlace(ind)); ok("contrata fábrica", act().contract(ind, { kind: "ceramic" })); for (let d = 0; d < 30 && ind.site; d++) { wait(9); at(ind); act().help(ind, { h: 8 }); wait(19); } } else { ok("aluga galpão", act().lease(ind)); at(ind); const kind = [ind.last, "ceramic", "wood", "metal", "tech", "chem", "textile"].find((k) => k && act().openFirm(ind, { kind: k }) == null); ok("abre fábrica", kind, !!ind.biz); } ok("fábrica pronta", ind.site ? `obra ${ind.site.i}/${ind.site.list.length}: ${ind.site.why}` : "", !!ind.biz);
     if (ind.biz) { at(ind); act().capital(ind, { n: 900 }); act().wage(ind, { k: 1.4 }); wait(9); at(ind); let n = 0; for (let i = 0; i < 3; i++) { const c = act().candidates(ind)[0]; if (c && act().take(ind, { p: c.id }) == null) n++; } ok("operários", `${ind.workers.length} (${n} contratados)`, ind.workers.length > 0); const o = ind.machines.find((x) => !x.broken); if (o && !o.recipe) act().recipe(ind, { o: o.id, id: "pottery" }); act().supply(ind, { n: 3 }); ind.autosell = false; const id = Object.keys(recipeById[o?.recipe]?.out || {})[0]; const before = ind.stock[id] || 0; const make = s().output; wait(17); ok("produz sem o jogador", `${id}: ${before} → ${ind.stock[id] || 0} ${JSON.stringify(ind.stock)}`, (ind.stock[id] || 0) > before || Object.values(ind.stock).some((q) => q > 0) && !!make); ind.autosell = true; const cash = ind.till; ok("vende no atacado", act().sellNow(ind)); ok("caixa subiu", ind.till, ind.till > cash); } } else out.push("nenhum lote industrial livre");
   return out;
+}
+/** Dois jogadores: carteiras, painéis, sono e save separados no mesmo mundo. */
+export function duo(g) {
+  const out = []; const ok = (name, good, info = "") => { if (!good) out.push(`${name}: ${JSON.stringify(info)}`); };
+  const q = g.seats[1] || g.join({ name: "Mira", sex: "f" }); const a = g.seats[0]; const p1 = a.you; const p2 = q.you; const run = (n) => { for (let i = 0; i < n; i++) g.frame(1 / 30); };
+  const hall = g.s.buildings.find((b) => b.pub === "hall"); const [x, y] = doorOf(hall); for (const p of [p1, p2]) Object.assign(p, g.s.world.freeSpot(x, y + 6)); g.s.advance((9 - g.s.hour + 24) % 24);
+  const m1 = p1.money; q.as(() => { q.ui.fade = (w) => { w(); }; const e = q.act.gig(null, { id: "sweep" }); ok("bico do jogador 2", e == null, e); }); run(1500); ok("só o jogador 2 recebeu", p2.money > 0 && p1.money === m1, [p1.money, p2.money]);
+  const c2 = p2.money; q.as(() => { const e = q.act.giveMoney(null, { p: p1.id, n: 1 }); ok("dar dinheiro", e == null, e); }); ok("dinheiro mudou de mão", Math.abs(p1.money - m1 - 1) < 1e-6 && Math.abs(c2 - p2.money - 1) < 1e-6, [p1.money, p2.money]);
+  q.as(() => q.ui.open("jobs")); ok("painel só do jogador 2", q.ui.tab && !a.ui.tab, [a.ui.tab, q.ui.tab]); q.as(() => q.ui.closePanels());
+  const names = [p1.name, p2.name]; const day = g.s.day; g.save(); const kind = g.kind; g.start(true, {}, kind, true); ok("retoma em dois", g.seats.length === 2 && g.seats[1].you.name === names[1] && g.s.day === day && Math.abs(g.seats[1].you.money - p2.money) < 1e-6, g.seats.map((z) => [z.you.name, z.you.money]));
+  const keep = g.seats[1].you.money; g.part(); ok("jogador 2 sai", g.seats.length === 1 && g.s.person(p2.id)?.away); g.s.advance(30); ok("ausente não perde nada", g.s.person(p2.id).money >= 0 && Math.abs(g.s.person(p2.id).money - keep) < 1e-6 && g.s.person(p2.id).health > 50, g.s.person(p2.id).money);
+  g.join(true); ok("jogador 2 volta", g.seats[1]?.pid === p2.id); return out;
+}
+/** Sem caixa e com contas: a empresa fecha em dias, e o dono perde o ponto, não a vida. */
+export function broke(g) {
+  const h = helper(g); const s = g.s; const you = s.you; h.at(h.pub("hall")); you.money = 5000; const spot = s.buildings.find((b) => b.zone === "shop" && !b.biz && !b.site && b.tenant == null && b.area) || s.buildings.find((b) => b.zone === "shop" && b.biz && b.area && s.bossId(b) !== you.id); if (spot.biz) { shut(s, spot); spot.owner = "town"; }
+  const out = []; const e = g.act.lease(spot); if (e) out.push(e); h.at(spot); const kind = ["grocery", "clothing", "snackbar", "bakery", "pharmacy", "gifts", "electronics", "furniture", "restaurant"].find((k) => g.act.openFirm(spot, { kind: k }) == null); if (!kind) return ["não abriu"]; you.money = 0; you.bank && (you.bank.deposit = 0); spot.till = 0; spot.stock = {};
+  let d = 0; for (; d < 25 && spot.biz && s.bossId(spot) === you.id; d++) { s.advance(24); you.money = 0; } if (spot.biz && s.bossId(spot) === you.id) out.push(`não faliu em ${d} dias, caixa ${spot.till}`); return out.length ? out : [];
 }

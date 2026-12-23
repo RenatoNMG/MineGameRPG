@@ -75,7 +75,7 @@ export class Game {
     const { s, one } = this; const old = this.second && s.person(this.second.pid); let p = old;
     if (!p) { p = createPerson(s, { you: true, name: who.name || "Mira", sex: who.sex || "f", age: 18, trait: "sociavel", dream: "comerciante", xp: {}, money: 0, inv: {}, cls: s.city ? 0 : undefined, adult: true, food: 75, rest: 80, ...(s.city ? s.arrival() : { x: one.you.x + 40, y: one.you.y }) }); s.people.push(p); }
     delete p.away; const seat = this.addSeat({ keys: false, pad: null }); seat.tally = this.second?.tally || {}; seat.goalsDone = this.second?.goalsDone || [];
-    seat.sit(p.id); seat.ui.begin(); this.layout(); this.assignPads(); seat.view(); one.view(); return seat;
+    if (s.city && !old) p.mark = s.buildings.find((b) => b.pub === "hall")?.id; seat.sit(p.id); seat.ui.begin(); this.layout(); this.assignPads(); seat.view(); one.view(); return seat;
   }
   part() { const q = this.seats[1]; if (!q) return; this.second = this.pack(q); if (q.you) q.you.away = true; q.busy = null; this.dropSeats(); this.one.view(); this.save(); }
   pack(q) { return { pid: q.pid, tally: q.tally, goalsDone: q.goalsDone }; }
