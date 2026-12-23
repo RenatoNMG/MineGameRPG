@@ -9,9 +9,10 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./style.css">
 </head>
-<body class="in-title">
-  <main id="game">
-    <canvas id="game-canvas" width="960" height="540" aria-label="Vale de Eldor">Seu navegador não oferece suporte ao elemento canvas.</canvas>
+<body>
+  <main id="game"></main>
+  <template id="view"><div class="view">
+    <canvas id="game-canvas" class="world" width="960" height="540" aria-label="Vale de Eldor">Seu navegador não oferece suporte ao elemento canvas.</canvas>
 
     <div id="hud">
       <section class="self" aria-label="Seu personagem">
@@ -36,6 +37,9 @@
       </section>
 
       <div id="prompt" class="prompt" hidden><kbd>E</kbd><span></span></div>
+      <div id="busy" class="busy" hidden><b></b><span class="meter"><i></i></span><small></small></div>
+      <div id="pad-hints" class="pad-hints" hidden></div>
+      <div id="tools" class="tools" hidden></div>
       <nav id="toolbar" class="toolbar" aria-label="Painéis"></nav>
       <button id="menu-btn" class="menu-btn">Menu</button>
       <div class="touch" aria-hidden="true">
@@ -53,7 +57,7 @@
     <div id="toasts" role="status" aria-live="polite"></div>
     <section id="overlay" class="overlay"></section>
     <div id="fade"></div>
-  </main>
+  </div></template>
   <script type="module" src="./main.js"></script>
 </body>
 </html>

@@ -39,7 +39,7 @@ export function build(g) {
 }
 
 export function finance(g) {
-  const s = g.s; const p = s.you; const v = s.gov;
+  const s = g.s; const p = s.you; const v = s.gov; const a = p.bank;
   const mine = s.buildings.filter((b) => b.owner === p.id);
   const rows = {}; const days = [...s.ledger.slice(-7), s.ledgerToday];
   days.forEach((d, i) => { for (const [k, q] of Object.entries(d)) if (k !== "d") (rows[k] ||= Array(days.length).fill(0))[i] = q; });
@@ -48,12 +48,12 @@ export function finance(g) {
   return `<div class="stats">${stat("Dinheiro", g.coins(p.money))}${stat("Patrimônio", g.coins(s.wealthOf(p)), "dinheiro, bens e imóveis")}${stat("Resultado de hoje", num(sum[sum.length - 1], 1))}${stat("Preço da cesta", num(s.market.index()), "100 = começo do vale")}</div>
     <h3>Seus negócios e imóveis</h3>${mine.length ? mine.map((b) => { const d = BUILDINGS[b.type]; return `<article class="line"><span class="pic">${pic(b.type)}</span><div><b>${d.name}</b> <small>${b.done ? (d.jobs ? `${b.workers.length} de ${d.jobs} vagas · ${b.recipe ? recipeById[b.recipe].name.toLowerCase() : "parada"} · lucro médio ${g.coins(b.profit || 0)}/dia` : d.housing ? `${d.housing - s.vacancy(b)} moradores` : "") : "em obra"}</small><p>Caixa: ${g.coins(b.till)}</p></div>${btn("Administrar", "manage", { id: b.id })}</article>`; }).join("") : '<p class="none">Você ainda não tem imóveis. Uma roça ou oficina trabalha para você todos os dias.</p>'}
     <h3>Livro-caixa</h3><div class="scroll-x"><table class="ledger"><thead><tr><th>Movimento</th>${days.map((d, i) => `<th>${i === days.length - 1 ? "Hoje" : `Dia ${d.d}`}</th>`).join("")}</tr></thead><tbody>${Object.entries(rows).map(([k, r]) => `<tr><th>${k}</th>${r.map(money).join("")}</tr>`).join("")}<tr class="total"><th>Total</th>${sum.map(money).join("")}</tr></tbody></table></div>
-    <h3>Banco</h3>${s.techs.has("banking") ? `<p>Depósito: <b>${g.coins(v.deposit)}</b>, rende até 0,4% ao dia. Dívida: <b>${g.coins(v.loan)}</b>, juros de 1,2% ao dia. Limite de crédito: ${g.coins(v.loanLimit())}.</p><div class="row">${[50, 250].map((n) => btn(`Depositar ${n}`, "bank", { kind: "deposit", n })).join("")}${btn("Sacar tudo", "bank", { kind: "withdraw", n: 1e9 })}${[100, 500].map((n) => btn(`Pegar ${n} emprestado`, "bank", { kind: "loan", n })).join("")}${btn("Pagar dívida", "bank", { kind: "pay", n: 1e9 }, { off: v.loan < 0.5 })}</div>` : '<p class="none">Os bancos surgem na Era Industrial.</p>'}`;
+    <h3>Banco</h3>${s.techs.has("banking") ? `<p>Depósito: <b>${g.coins(a.deposit)}</b>, rende até 0,4% ao dia. Dívida: <b>${g.coins(a.loan)}</b>, juros de 1,2% ao dia. Limite de crédito: ${g.coins(v.loanLimit())}.</p><div class="row">${[50, 250].map((n) => btn(`Depositar ${n}`, "bank", { kind: "deposit", n })).join("")}${btn("Sacar tudo", "bank", { kind: "withdraw", n: 1e9 })}${[100, 500].map((n) => btn(`Pegar ${n} emprestado`, "bank", { kind: "loan", n })).join("")}${btn("Pagar dívida", "bank", { kind: "pay", n: 1e9 }, { off: a.loan < 0.5 })}</div>` : '<p class="none">Os bancos surgem na Era Industrial.</p>'}`;
 }
 
 export function history(g, ui) {
   const h = g.s.history; const label = (q) => dayLabel(q.x);
-  const pts = (k) => h.map((r) => ({ x: r.d, y: r[k] }));
+  const pts = (k) => h.map((r) => ({ x: r.d, y: k === "you" ? r.worth?.[g.s.youId] ?? r.you : r[k] }));
   const S = [["pop", "População"], ["price", "Índice de preços"], ["gdp", "Produção por dia"], ["wage", "Salário por hora", { digits: 1 }], ["joy", "Alegria", { suffix: "%" }], ["treasury", "Cofre público"], ["money", "Dinheiro em circulação"], ["you", "Seu patrimônio"]];
   const every = Math.max(1, Math.ceil(h.length / 24));
   return `<div class="filters">${btn("Gráficos", "table", { v: 0 }, { cls: ui.table ? "" : "on" })}${btn("Tabela", "table", { v: 1 }, { cls: ui.table ? "on" : "" })}</div>${ui.table ? `<div class="scroll-x"><table class="ledger"><thead><tr><th>Quando</th>${S.map(([, n]) => `<th>${n}</th>`).join("")}</tr></thead><tbody>${h.filter((_, i) => (h.length - 1 - i) % every === 0).reverse().map((r) => `<tr><th>Dia ${r.d}</th>${S.map(([k, , o]) => `<td>${num(r[k], o?.digits || 0)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : `<div class="charts">${S.map(([k, n, o]) => lineChart(k, n, pts(k), { ...o, label })).join("")}</div>`}

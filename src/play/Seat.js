@@ -1,0 +1,239 @@
+import { TILE, clamp, rand } from "../core/util.js";
+import { Input } from "../core/Input.js";
+import { T } from "../world/tiles.js";
+import { body, remove, ADULT } from "../sim/People.js";
+import { Camera } from "../rendering/Camera.js";
+import { Renderer } from "../rendering/Renderer.js";
+import { Actions } from "./Actions.js";
+import { GOALS } from "./goals.js";
+import { BUILDINGS } from "../data/buildings.js";
+import { eraOf } from "../data/eras.js";
+import { levelOf, PROFESSIONS } from "../data/professions.js";
+import { UI } from "../ui/UI.js";
+
+/*
+ * LUGAR À MESA — tudo o que é de UM jogador: personagem, câmera, tela, controles, interface, metas e obra em curso.
+ * O mundo é um só e mora em Game. Com dois jogadores existem dois Seats sobre a mesma sociedade.
+ */
+export const RUN = 1.55;
+
+export class Seat {
+  constructor(game, root, { index = 0, keys = true, pad = "any" } = {}) {
+    this.game = game; this.root = root; this.index = index; this.pid = null;
+    this.particles = []; this.floaters = [];
+    this.tally = {}; this.goalsDone = [];
+    this.swingT = 0; this.focus = null; this.buildType = null; this.ghost = { c: 0, r: 0, ok: false };
+    this.busy = null; this.clock = 0;
+    this.camera = new Camera();
+    const canvas = root.querySelector("canvas.world");
+    this.renderer = new Renderer(canvas, root);
+    this.input = new Input(canvas, (a, v) => this.as(() => this.action(a, v)), { keys, pad });
+    this.act = new Actions(this);
+    this.ui = new UI(this);
+    this.input.onDevice = () => this.ui.deviceChanged();
+  }
+  destroy() { this.input.destroy(); this.renderer.destroy(); this.root.remove(); }
+
+  get s() { return this.game.s; }
+  get you() { return this.s.person(this.pid); }
+  get mode() { return this.game.mode; }
+  get audio() { return this.game.audio; }
+  get speed() { return this.game.speed; }
+  /** Durante `f`, "você" é o personagem deste lugar. */
+  as(f) { const { s } = this; const old = s?.youId; if (s && this.pid) s.youId = this.pid; try { return f(); } finally { if (s && s === this.s && old != null && s.person(old)) s.youId = old; } }
+
+  /** Assume um personagem que já está na sociedade. */
+  sit(id) {
+    this.pid = id;
+    const you = this.you; Object.assign(you, this.s.world.freeSpot(you.x, you.y)); you.hw = 9; you.hh = 6;
+    this.particles = []; this.floaters = []; this.buildType = null; this.busy = null;
+    this.view();
+  }
+  view() { this.renderer.setWorld(this.s); this.camera.w = this.renderer.canvas.width; this.camera.h = this.renderer.canvas.height; if (this.you) this.camera.follow(this.you, this.s.world, 9); }
+
+  /* ---------- Quadro ---------- */
+  frame(dt) {
+    this.clock += dt;
+    const { s } = this; const { you } = this;
+    this.input.building = !!this.buildType || !!this.builder;
+    this.input.poll(this.game.pads, this.ui.blocking() ? this.ui.nav : null);
+    if (this.mode === "play" && you && !this.game.paused() && !(this.ui.blocking() && !this.busy)) this.play(dt);
+    for (const list of [this.particles, this.floaters]) for (let i = list.length - 1; i >= 0; i--) { const q = list[i]; q.life -= dt; q.x += (q.vx || 0) * dt; q.y += (q.vy || 0) * dt; if (q.g) q.vy += q.g * dt; if (q.life <= 0) list.splice(i, 1); }
+    if (you) this.camera.follow(this.builder?.target || you, s.world, dt, this.mode === "play" && !this.ui.blocking() ? this.input.look() : null);
+    this.renderer.draw(this);
+    this.ui.update(dt);
+  }
+
+  play(dt) {
+    const { s, you } = this;
+    const hours = this.game.hoursPassed;
+    if (this.act.nearFire()) you.warm = true;
+    if (this.busy) { this.keepBusy(hours); return; }
+    if (hours > 0) body(s, you, hours, false);
+    this.checkBody();
+    // Uma obra concluída ou árvore que rebrotou pode ocupar o lugar onde o jogador estava.
+    if (s.world.blocked(you.x, you.y, you.hw, you.hh)) Object.assign(you, s.world.freeSpot(you.x, you.y));
+    if (this.builder) { this.builder.play(dt); return; }
+    const a = this.input.axis();
+    this.moving = !!(a.x || a.y);
+    this.running = this.moving && this.input.running && you.rest > 5;
+    if (this.moving && this.swingT < 0.2) {
+      const road = s.world.tile(Math.floor(you.x / TILE), Math.floor(you.y / TILE));
+      const v = 158 * (road === T.ROAD ? 1.3 : road === T.PATH ? 1.15 : 1) * (you.rest < 8 ? 0.65 : 1) * (this.running ? RUN : 1) * this.act.pace(road);
+      s.world.move(you, a.x * v * dt, a.y * v * dt);
+      if (this.running && !this.act.driving) you.rest = Math.max(0, you.rest - 0.28 * dt); // Correr cansa: uns 10 pontos a cada 36 segundos.
+      you.dir = Math.abs(a.x) > Math.abs(a.y) ? (a.x < 0 ? "left" : "right") : a.y < 0 ? "up" : "down";
+    }
+    this.swingT = Math.max(0, this.swingT - dt);
+    this.focus = this.act.focus();
+    if (this.buildType) this.aim();
+    else if (this.input.held && this.swingT <= 0 && this.focus?.node) this.gather(this.focus);
+    if ((this.goalTimer = (this.goalTimer || 0) - dt) <= 0) { this.goalTimer = 0.5; this.goals(); }
+  }
+
+  checkBody() {
+    const { s, you } = this;
+    if (you.food < 18 && s.t > (you.autoEat || 0)) { you.autoEat = s.t + 1; this.act.eat() || this.toast("Você comeu o que tinha na mochila."); }
+    if (you.health > 0) return;
+    // Quem cai é socorrido: custa dinheiro e um dia, não o jogo.
+    const fee = you.money * 0.25; you.money -= fee; s.gov.collect(fee);
+    const why = you.food <= 0 ? "de fome" : you.sick ? "doente" : "de frio";
+    Object.assign(you, { health: 45, food: 55, sick: 0, rest: 60 }); if (fee) s.finance("Socorro", -fee);
+    this.pass(12, () => { Object.assign(you, { health: Math.max(45, you.health), food: Math.max(50, you.food) }); Object.assign(you, s.world.freeSpot(...s.shelterSpot())); this.ui.message("Você desabou " + why, `${s.city ? "Levaram você ao posto de saúde." : "Os vizinhos te encontraram e cuidaram de você junto à fogueira."} O socorro custou ${this.coins(fee)}.`); }, null, true);
+  }
+
+  /**
+   * Passa horas de uma vez. Sozinho, a tela escurece e o tempo corre. Com dois jogadores o mundo não pode pular:
+   * o personagem fica ocupado e o relógio só acelera quando os dois estão ocupados.
+   * `each(h)` roda a cada meia hora e pode interromper devolvendo false.
+   */
+  pass(hours, done, each = null, asleep = false, text = asleep ? "Dormindo" : "Ocupado") {
+    if (this.game.seats.length > 1) { this.ui.closePanels(); this.busy = { left: hours, all: hours, done, each, asleep, text, acc: 0 }; this.you.asleep = asleep; return; }
+    const { s } = this;
+    this.ui.fade(() => this.as(() => {
+      let left = hours;
+      while (left > 0.001) {
+        const h = Math.min(0.5, left);
+        s.advance(h);
+        const { you } = this;
+        body(s, you, h, asleep);
+        if (you.food < 22) this.act.eat();
+        if (each && each(h) === false) break;
+        left -= h;
+      }
+      done?.();
+      this.ui.dirty = true;
+    }));
+  }
+  keepBusy(h) {
+    const b = this.busy; const { you, s } = this;
+    body(s, you, h, b.asleep); if (you.food < 22) this.act.eat();
+    b.left -= h; b.acc += h;
+    let stop = b.left <= 0;
+    if (b.acc >= 0.5 || stop) { const q = b.acc; b.acc = 0; if (b.each && b.each(q) === false) stop = true; }
+    const a = this.input.axis(); if (Math.hypot(a.x, a.y) > 0.8 && (b.push = (b.push || 0) + 1) > 40) stop = true;
+    if (stop) this.stopBusy();
+  }
+  stopBusy() { const b = this.busy; this.busy = null; this.you.asleep = false; b?.done?.(); this.ui.dirty = true; }
+
+  /* ---------- Intenções ---------- */
+  action(name, value) {
+    const { game } = this;
+    if (name === "mute") { this.toast(game.audio.toggle() ? "Som desligado." : "Som ligado."); return; }
+    if (game.mode !== "play") return;
+    if (this.builder && this.builder.action(name, value)) return;
+    if (name === "escape") { if (this.buildType) this.setBuild(null); else if (this.busy) this.stopBusy(); else this.ui.escape(); return; }
+    if (name === "escape-soft") { if (this.busy) this.stopBusy(); return; }
+    if (name === "panel") { this.setBuild(null); this.ui.toggle(value); return; }
+    if (this.ui.blocking() || this.busy) return;
+    if (name === "speed") game.setSpeed(value);
+    if (name === "faster") game.setSpeed(clamp(game.speedIndex + value, 0, 3));
+    if (name === "zoom") this.renderer.zoomBy(value);
+    if (name === "zoom-cycle") this.renderer.zoomBy(this.renderer.userZoom >= 1.5 ? -0.75 : 0.25);
+    if (name === "eat") this.say(this.act.eat());
+    if (name === "tap" && this.buildType) { this.aim(); return; }
+    if (name === "rotate") return;
+    if (name === "act" || name === "interact") {
+      if (this.buildType) { this.aim(); const e = this.act.place(this.buildType, this.ghost.c, this.ghost.r); if (e) this.say(e); else this.setBuild(null); return; }
+      const f = this.focus;
+      if (!f) return;
+      if (f.node) { if (this.swingT <= 0) this.gather(f); } else if (f.person) this.ui.person(f.person); else if (f.building) this.ui.building(f.building); else if (f.fire) this.ui.fire(); else if (f.use) this.say(f.use());
+    }
+  }
+  gather(f) { if (f.locked) { this.sayOnce(f.label); return; } const e = this.act.swing(f.node); if (e) { this.input.held = false; this.say(e); } else this.input.rumble(0.2, 60); }
+  setBuild(type) { this.buildType = type; if (type) { this.ui.closePanels(); this.toast(`${BUILDINGS[type].name}: escolha o lugar e confirme com ${this.input.label("act")}${this.input.device === "keys" ? " ou clique" : ""}. ${this.input.label("back")} cancela.`); } this.ui.dirty = true; }
+  aim() {
+    const d = BUILDINGS[this.buildType]; const { you } = this; const m = this.input.pointer;
+    let c; let r;
+    if (m.active) { const z = this.renderer.zoom; c = Math.floor((m.x / z + this.camera.x) / TILE - d.w / 2 + 0.5); r = Math.floor((m.y / z + this.camera.y) / TILE - d.h / 2 + 0.5); } else { const f = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[you.dir]; c = Math.floor(you.x / TILE + f[0] * (d.w / 2 + 1) - d.w / 2 + 0.5); r = Math.floor(you.y / TILE + f[1] * (d.h / 2 + 1.5) - d.h / 2 + 0.5); }
+    this.ghost = { c, r, ok: this.s.world.canPlace(this.buildType, c, r) };
+  }
+
+  /* ---------- Acontecimentos da sociedade ---------- */
+  event(type, d) {
+    const { s, pid } = this;
+    if (type === "log") { if (["era", "tech", "gov", "bad", "trade"].includes(d.kind) || (d.kind === "build" && d.text.includes("(sua)"))) this.toast(d.text); this.ui.dirty = true; }
+    if (type === "note" && d.p.id === pid) this.toast(d.text);
+    if (type === "level" && d.p.id === pid) { this.sfx("level"); this.toast(`${PROFESSIONS[d.prof].name} nível ${d.level}. ${PROFESSIONS[d.prof].perk}`); }
+    if (type === "built") { this.renderer.refreshMinimap(s); this.sfx("build"); if (d.b.owner === pid && BUILDINGS[d.b.type].housing && this.you.home == null) { this.you.home = d.b.id; this.toast("Esta agora é a sua casa."); } }
+    if (type === "tech") this.sfx("quest");
+    if (type === "era") { this.sfx("era"); this.ui.era(d.era); }
+    if (type === "birth" && d.p.parents.includes(pid)) this.ui.message("Nasceu " + d.p.name, "Sua família cresceu. Um dia, esta criança pode continuar a sua história.");
+    if (type === "sick" && d.p.id === pid) this.toast("Você adoeceu. Remédio e comida ajudam.");
+    if (type === "caravanBack") this.sfx("coin");
+    if (type === "youDied" && d.p.id === pid) this.succession();
+    if (type === "day") this.ui.dirty = true;
+  }
+
+  /** A velhice não encerra o jogo: alguém da família ou da comunidade continua a história. */
+  heirs() {
+    const { s, you } = this;
+    const kids = s.people.filter((p) => !p.you && p.parents.includes(you.id) && p.age >= 8).sort((a, b) => b.age - a.age);
+    const friends = s.people.filter((p) => !p.you && p.age >= ADULT && p.age < 40 && !kids.includes(p)).sort((a, b) => (b.rel[you.id] || 0) - (a.rel[you.id] || 0));
+    return [...kids, ...friends].slice(0, 3);
+  }
+  succession() { if (this.ui.heir) return; this.ui.succession(this.heirs()); }
+  inherit(p) {
+    const { s } = this; const old = this.you;
+    const kin = p.parents.includes(old.id);
+    const tax = kin ? 0.05 : 0.2;
+    s.log(`${old.name} morreu aos ${Math.floor(old.age)} anos. ${p.name} segue seus passos.`, "era");
+    s.gov.collect(old.money * tax); p.money += old.money * (1 - tax); old.money = 0;
+    for (const [id, q] of Object.entries(old.inv)) p.inv[id] = (p.inv[id] || 0) + q;
+    for (const b of s.buildings) if (b.owner === old.id) b.owner = p.id;
+    for (const [k, v] of Object.entries(old.xp)) p.xp[k] = Math.max(p.xp[k] || 0, v * (kin ? 0.5 : 0.35));
+    p.rep += old.rep * 0.5;
+    const ruled = s.gov.leader === old.id;
+    if (p.job) { const b = s.building(p.job.b); if (b) for (const l of [b.workers, b.builders]) if (l.includes(p.id)) l.splice(l.indexOf(p.id), 1); }
+    Object.assign(p, { you: true, bank: old.bank, ledger: old.ledger, ledgerToday: old.ledgerToday, job: null, path: null, asleep: false, mode: "", hw: 9, hh: 6, guardian: null, age: Math.max(16, p.age), health: 100, food: Math.max(60, p.food) });
+    this.pid = p.id; s.youId = p.id;
+    remove(s, old);
+    if (ruled) s.gov.leader = p.id;
+    if (p.home == null) p.home = old.home;
+    Object.assign(p, s.world.freeSpot(p.x, p.y));
+    this.save();
+  }
+
+  /* ---------- Metas ---------- */
+  goalCtx() { return { s: this.s, you: this.you, tally: this.tally, act: this.act, best: Math.max(0, ...Object.values(this.you.xp).map(levelOf)) }; }
+  goalList() { return this.s.city ? this.s.goalSet : GOALS; }
+  goals() {
+    const ctx = this.goalCtx();
+    for (const g of this.goalList()) {
+      if (this.goalsDone.includes(g.id) || g.n(ctx) < 1) continue;
+      this.goalsDone.push(g.id); this.you.rep += g.rep; this.sfx("quest"); this.toast(`Meta cumprida: ${g.text}. Prestígio +${g.rep}`); this.ui.dirty = true;
+    }
+  }
+  nextGoals(n = 2) { const ctx = this.goalCtx(); return this.goalList().filter((g) => !this.goalsDone.includes(g.id)).slice(0, n).map((g) => ({ ...g, k: clamp(g.n(ctx), 0, 1) })); }
+
+  /* ---------- Utilidades ---------- */
+  save() { return this.game.save(); }
+  count(id, n) { this.tally[id] = (this.tally[id] || 0) + n; }
+  coins(n) { const [one, many] = eraOf(this.s.era).coin; const v = Math.abs(n) < 10 ? Math.round(n * 10) / 10 : Math.round(n); return `${v.toLocaleString("pt-BR")} ${v === 1 ? one : many}`; }
+  sfx(n) { this.game.audio.play(n); }
+  say(e) { if (typeof e === "string" && e) { this.toast(e); this.sfx("deny"); this.input.rumble(0.5, 90); } this.ui.dirty = true; return !e; }
+  sayOnce(e) { if (this.clock - (this.saidAt || -9) < 1.5) return; this.saidAt = this.clock; this.say(e); }
+  toast(t) { this.ui?.toast(t); }
+  floater(x, y, text, color, big) { this.floaters.push({ x, y, text, color, big, vy: -30, life: 1 }); if (this.floaters.length > 24) this.floaters.shift(); }
+  burst(x, y, color, n) { for (let i = 0; i < n; i++) { const life = rand(0.3, 0.6); this.particles.push({ x, y, vx: rand(-60, 60), vy: rand(-90, -20), g: 260, life, max: life, color, size: rand(2, 4) }); } }
+}

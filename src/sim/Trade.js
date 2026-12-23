@@ -43,7 +43,7 @@ export class Trade {
       if (o) {
         o.money += c.purse;
         for (const [id, q] of Object.entries(c.cargo)) put(o.inv, id, q);
-        if (o.you) { s.finance("Caravanas", c.sold - c.bought); s.log(`Sua caravana voltou de ${name}: vendeu ${Math.round(c.sold)} e comprou ${Math.round(c.bought)}.`, "trade"); s.emit("caravanBack", { c }); }
+        if (o.you) { s.finance("Caravanas", c.sold - c.bought, o); s.log(`Sua caravana voltou de ${name}: vendeu ${Math.round(c.sold)} e comprou ${Math.round(c.bought)}.`, "trade"); s.emit("caravanBack", { c }); }
       } else {
         for (const [id, q] of Object.entries(c.cargo)) put(s.market.stock, id, q);
         s.market.cash += c.purse;

@@ -19,8 +19,6 @@ export class Government {
     this.income = 0;
     this.spentToday = 0;
     this.spent = 0;
-    this.deposit = 0;
-    this.loan = 0;
     if (saved) Object.assign(this, saved);
   }
   collect(n) { this.cash += n; this.incomeToday += n; }
@@ -49,8 +47,10 @@ export class Government {
     }
     // Ajuda: quem passa fome sem dinheiro recebe algumas moedas.
     if (this.aid) for (const p of s.people) if (!p.you && p.age >= 14 && p.money < 4 * m.level && p.food < 45) p.money += this.pay(8 * m.level);
-    if (this.deposit > 0) { const i = Math.min(this.deposit * 0.004, Math.max(0, this.cash)); this.cash -= i; this.deposit += i; }
-    if (this.loan > 0) this.loan *= 1.012;
+    for (const p of s.people) if (p.bank) {
+      if (p.bank.deposit > 0) { const i = Math.min(p.bank.deposit * 0.004, Math.max(0, this.cash)); this.cash -= i; p.bank.deposit += i; }
+      if (p.bank.loan > 0) p.bank.loan *= 1.012;
+    }
     if (s.count("townhall") && s.day % 32 === 0) this.elect();
   }
   /** Eleição a cada quatro anos: vence quem tem mais prestígio. */
@@ -62,7 +62,7 @@ export class Government {
     if (!best.you) this.custom = false;
     s.log(best.you ? "Você foi eleito para governar!" : `${best.name} foi eleito para governar.`, "gov");
   }
-  get youRule() { return this.s.you && this.leader === this.s.you.id; }
+  get youRule() { return !!this.s.you && this.leader === this.s.you.id; }
   loanLimit() { return Math.round(this.s.wealthOf(this.s.you) * 0.8 + 60 * this.s.market.level); }
   payroll(b) { return BUILDINGS[b.type].public ? this.s.wageAvg * 1.15 : 0; }
   setTax(v) { this.custom = true; this.tax = clamp(v, 0, 0.35); }

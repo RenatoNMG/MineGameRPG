@@ -22,20 +22,23 @@ export function lookOf(p, era) {
 export const portrait = (p, era) => { const L = lookOf(p, era); return human(`p${Object.values(L).join()}`, L, "down", 0); };
 
 export class Renderer {
-  constructor(canvas) {
-    this.canvas = canvas;
+  /** `host` é a vista do jogador: com a tela dividida, cada uma tem metade da janela. */
+  constructor(canvas, host = canvas.parentElement) {
+    this.canvas = canvas; this.host = host;
     this.ctx = canvas.getContext("2d");
     this.light = document.createElement("canvas");
     this.lctx = this.light.getContext("2d");
     this.userZoom = 1;
     this.resize();
-    window.addEventListener("resize", () => this.resize());
+    this.onResize = () => this.resize();
+    window.addEventListener("resize", this.onResize);
   }
+  destroy() { window.removeEventListener("resize", this.onResize); }
 
   resize() {
-    const w = window.innerWidth || 960;
-    const h = window.innerHeight || 540;
-    this.zoom = Math.max(0.5, (Math.max(1, Math.round(Math.min(w / 900, h / 520) * 4) / 4)) * this.userZoom);
+    const w = this.host.clientWidth || 960;
+    const h = this.host.clientHeight || 540;
+    this.zoom = Math.max(0.5, (Math.max(1, Math.round(Math.max(Math.min(w / 900, h / 520), h / 760) * 4) / 4)) * this.userZoom);
     this.canvas.width = Math.ceil(w / this.zoom);
     this.canvas.height = Math.ceil(h / this.zoom);
     this.light.width = Math.ceil(this.canvas.width / 2);

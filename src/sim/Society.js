@@ -32,7 +32,7 @@ export class Society {
     this.history = []; this.events = []; this.deaths = {};
     this.output = {}; this.outputToday = {}; this.gdp = 0;
     this.roads = 0; this.wageAvg = 2; this.avgJoy = 55; this.hungry = 0;
-    this.ledger = []; this.ledgerToday = {};
+    this.secondsPerHour = 7;
     this.market = new Market(this);
     this.gov = new Government(this);
     this.trade = new Trade(this);
@@ -96,14 +96,13 @@ export class Society {
     this.gdp += (made - this.gdp) * 0.2;
     for (const id of new Set([...Object.keys(this.output), ...Object.keys(this.outputToday)])) this.output[id] = (this.output[id] || 0) * 0.8 + (this.outputToday[id] || 0) * 0.2;
     this.outputToday = {};
-    this.ledger.push({ d: this.day, ...this.ledgerToday }); if (this.ledger.length > 24) this.ledger.shift();
-    this.ledgerToday = {};
+    for (const p of this.people) if (p.you) { p.ledger.push({ d: this.day, ...p.ledgerToday }); if (p.ledger.length > 24) p.ledger.shift(); p.ledgerToday = {}; }
     this.record(money);
     this.emit("day", {});
   }
 
   record(money) {
-    this.history.push({ d: this.day, pop: this.people.length, price: Math.round(this.market.index()), gdp: Math.round(this.gdp), money: Math.round(money), treasury: Math.round(this.gov.cash), joy: Math.round(this.avgJoy), wage: +this.wageAvg.toFixed(2), you: this.you ? Math.round(this.wealthOf(this.you)) : 0, era: this.era });
+    this.history.push({ d: this.day, pop: this.people.length, price: Math.round(this.market.index()), gdp: Math.round(this.gdp), money: Math.round(money), treasury: Math.round(this.gov.cash), joy: Math.round(this.avgJoy), wage: +this.wageAvg.toFixed(2), you: this.you ? Math.round(this.wealthOf(this.you)) : 0, worth: Object.fromEntries(this.people.filter((p) => p.you).map((p) => [p.id, Math.round(this.wealthOf(p))])), era: this.era });
     // Histórico longo perde detalhe antigo em vez de crescer sem limite.
     if (this.history.length > 480) this.history = this.history.filter((_, i) => i > 240 || i % 2 === 0);
   }
@@ -136,7 +135,7 @@ export class Society {
   spoilage() { return (this.techs.has("drying") ? 0.65 : 1) * (this.count("depot") ? 0.7 : 1); }
   money() { return this.people.reduce((n, p) => n + p.money, 0) + this.market.cash + Math.max(0, this.gov.cash) + this.buildings.reduce((n, b) => n + b.till, 0); }
   wealthOf(p) {
-    let v = p.money + (p.you ? this.gov.deposit - this.gov.loan : 0);
+    let v = p.money + (p.bank ? p.bank.deposit - p.bank.loan : 0);
     for (const [id, q] of Object.entries(p.inv)) v += this.market.price(id) * q * 0.8;
     for (const b of this.buildings) if (b.owner === p.id && b.done) v += (Object.entries(BUILDINGS[b.type].cost).reduce((n, [id, q]) => n + ITEMS[id].base * q, 0) + BUILDINGS[b.type].coin) * this.market.level * 0.8;
     return v;
@@ -157,7 +156,11 @@ export class Society {
   /* ---------- Vida em comum ---------- */
   study(n, p, boost) { const q = n * (boost || 1) * (p?.trait === "curioso" ? 1.5 : 1); this.knowledge += q; this.studied += q; }
   made(id, n) { this.outputToday[id] = (this.outputToday[id] || 0) + n; }
-  finance(label, n) { this.ledgerToday[label] = (this.ledgerToday[label] || 0) + n; }
+  /** Livro-caixa de quem joga. Cada jogador tem o seu. */
+  get ledger() { return this.you?.ledger || []; }
+  get ledgerToday() { return this.you?.ledgerToday || {}; }
+  finance(label, n, p = this.you) { if (p?.ledgerToday) p.ledgerToday[label] = (p.ledgerToday[label] || 0) + n; }
+  shelterSpot() { const { center: c } = this.world; return [(c.c + 1) * TILE, (c.r + 3) * TILE]; }
 
   /** Quem não tem teto procura; famílias tentam ficar juntas. */
   housing() {
@@ -179,9 +182,9 @@ export class Society {
       if (!b || p.age < ADULT || b.owner === p.id || this.person(p.partner)?.id === b.owner) continue;
       const q = Math.min(p.money * 0.3, BUILDINGS[b.type].rent * this.market.level);
       p.money -= q;
-      if (p.you) this.finance("Aluguel pago", -q);
+      if (p.you) this.finance("Aluguel pago", -q, p);
       const o = this.person(b.owner);
-      if (o) { o.money += q; if (o.you) this.finance("Aluguéis", q); } else this.gov.collect(q);
+      if (o) { o.money += q; if (o.you) this.finance("Aluguéis", q, o); } else this.gov.collect(q);
     }
   }
   log(text, kind = "info") { this.events.push({ t: this.t, text, kind }); if (this.events.length > 160) this.events.shift(); this.emit("log", { text, kind }); }
@@ -211,18 +214,22 @@ export class Society {
 
   serialize() {
     const people = this.people.map((p) => { const { path, pi, node, moving, ...rest } = p; return { ...rest, mode: "", at: null }; });
-    const { t, nextId, era, eraAt, knowledge, goal, studyRate, history, events, deaths, output, gdp, roads, wageAvg, avgJoy, hungry, ledger, ledgerToday, youId, buildings } = this;
-    return { t, nextId, era, eraAt, knowledge, goal, studyRate, history, events, deaths, output, gdp, roads, wageAvg, avgJoy, hungry, ledger, ledgerToday, youId, buildings, people, techs: [...this.techs], market: this.market.serialize(), gov: this.gov.serialize(), trade: this.trade.serialize(), world: this.world.serialize() };
+    const { t, nextId, era, eraAt, knowledge, goal, studyRate, history, events, deaths, output, gdp, roads, wageAvg, avgJoy, hungry, youId, buildings } = this;
+    return { t, nextId, era, eraAt, knowledge, goal, studyRate, history, events, deaths, output, gdp, roads, wageAvg, avgJoy, hungry, youId, buildings, people, techs: [...this.techs], market: this.market.serialize(), gov: this.gov.serialize(), trade: this.trade.serialize(), world: this.world.serialize() };
   }
   static restore(world, d, on) {
     const s = new Society(world, { on });
-    const { market, gov, trade, techs, world: w, ...rest } = d;
+    const { market, gov, trade, techs, world: w, ledger, ledgerToday, ...rest } = d;
     Object.assign(s, rest);
     s.techs = new Set(techs);
     s.market = new Market(s, market); s.gov = new Government(s, gov); s.trade = new Trade(s, trade);
     world.restore(w);
     for (const b of s.buildings) world.place(b);
     s.transient();
+    // Saves da versão 1 guardavam banco e livro-caixa em um lugar só.
+    const me = s.you;
+    if (me && !me.bank) Object.assign(me, { bank: { deposit: s.gov.deposit || 0, loan: s.gov.loan || 0 }, ledger: ledger || [], ledgerToday: ledgerToday || {} });
+    delete s.gov.deposit; delete s.gov.loan;
     for (const p of s.people) if (p.job?.item) s.gatherers[p.job.item] = (s.gatherers[p.job.item] || 0) + 1;
     return s;
   }

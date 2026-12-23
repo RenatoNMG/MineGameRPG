@@ -141,10 +141,10 @@ export function settle(s, b) {
   if (profit > 0) {
     b.till -= profit;
     const owner = s.person(b.owner);
-    if (owner) { owner.money += profit; if (owner.you) s.finance("Lucro das empresas", profit); } else s.gov.collect(profit);
+    if (owner) { owner.money += profit; if (owner.you) s.finance("Lucro das empresas", profit, owner); } else s.gov.collect(profit);
   }
 }
-function pay(s, p, q) { p.money += q; p.earned += q; if (p.you && q) s.finance("Salário", q); }
+function pay(s, p, q) { p.money += q; p.earned += q; if (p.you && q) s.finance("Salário", q, p); }
 
 /* ---------- Escolha de trabalho ---------- */
 export function gatherValue(s, p, item) {

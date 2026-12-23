@@ -57,7 +57,7 @@ export function buildAt(s, p, b, h) {
     if (b.till < due) pullFunds(s, b, due * 3);
     const q = Math.min(due, Math.max(0, b.till));
     b.till -= q; p.money += q; p.earned += q;
-    if (p.you && q) s.finance("Salário", q);
+    if (p.you && q) s.finance("Salário", q, p);
     if (b.owner === "town") p.rep += h * 0.05;
   }
   checkDone(s, b);

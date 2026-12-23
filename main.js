@@ -1,7 +1,6 @@
 import { Game } from "./src/Game.js";
 
-const canvas = document.getElementById("game-canvas");
-const game = new Game(canvas);
+const game = new Game(document.getElementById("game"));
 window.minegame = game; // Usado pelos testes automatizados e útil para depurar.
 
 // Detecta uma nova publicação do GitHub Pages: salva antes de recarregar para não perder progresso.
@@ -14,16 +13,17 @@ async function checkForNewBuild() {
     if (!version) return;
     if (deployed === null) deployed = version;
     else if (version !== deployed) {
-      if (game.mode === "play") { game.save(); sessionStorage.setItem("minegame-resume", "1"); }
+      if (game.mode === "play") { game.save(); sessionStorage.setItem("minegame-resume", game.kind); }
       window.location.reload();
     }
   } catch { /* Falhas de rede não interrompem o jogo. */ }
 }
 checkForNewBuild();
 window.setInterval(checkForNewBuild, 60000);
-if (sessionStorage.getItem("minegame-resume")) { sessionStorage.removeItem("minegame-resume"); game.start(true); }
+const back = sessionStorage.getItem("minegame-resume");
+if (back) { sessionStorage.removeItem("minegame-resume"); game.start(true, {}, back === "1" ? "fire" : back); }
 
-document.addEventListener("visibilitychange", () => { if (document.hidden) { game.input.reset(); game.save(); } });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { for (const q of game.seats) q.input.reset(); game.save(); } });
 window.addEventListener("pagehide", () => game.save());
 
 let previous = 0;

@@ -1,14 +1,14 @@
-/* SAVE — um único registro no navegador. Mudou o formato ou a ordem dos mapas? Aumente a versão. */
-const KEY = "minegame-civilizacao-save";
-export const SAVE_VERSION = 1;
+/* SAVE — um registro por modo de jogo. A Fogueira mantém a chave antiga; mudou o formato? Aumente a versão. */
+const KEYS = { fire: "minegame-civilizacao-save", city: "minegame-cidade-save" };
+const VERSION = { fire: [1, 2], city: [1] };
 
-export function readSave() {
+export function readSave(kind = "fire") {
   try {
-    const data = JSON.parse(localStorage.getItem(KEY));
-    return data?.version === SAVE_VERSION ? data : null;
+    const data = JSON.parse(localStorage.getItem(KEYS[kind]));
+    return VERSION[kind].includes(data?.version) ? data : null;
   } catch { return null; }
 }
-export function writeSave(data) {
-  try { localStorage.setItem(KEY, JSON.stringify({ version: SAVE_VERSION, ...data })); return true; } catch { return false; }
+export function writeSave(kind, data) {
+  try { localStorage.setItem(KEYS[kind], JSON.stringify({ version: VERSION[kind].at(-1), ...data })); return true; } catch { return false; }
 }
-export function clearSave() { try { localStorage.removeItem(KEY); } catch { /* armazenamento bloqueado */ } }
+export function clearSave(kind) { try { localStorage.removeItem(KEYS[kind]); } catch { /* armazenamento bloqueado */ } }

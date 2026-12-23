@@ -21,7 +21,7 @@ export function createPerson(s, o = {}) {
     id: s.nextId++, sex, name: names.length ? pickR(s, names) : pickR(s, NAMES[sex]), family: pickR(s, FAMILIES), age: 18 + s.rnd() * 20,
     trait: pickR(s, Object.keys(TRAITS)), dream: pickR(s, PROF_IDS), prof: "coletor", xp: {}, look: { hair: pickR(s, HAIR), skin: pickR(s, SKIN), cloth: Math.floor(s.rnd() * 60), long: sex === "f" ? s.rnd() < 0.8 : s.rnd() < 0.15 },
     money: 14, inv: {}, food: 85, rest: 90, health: 100, joy: 55, sick: 0, rep: 0, rel: {}, partner: null, parents: [], home: null, job: null, owed: 0, earned: 0, income: 0, wants: {}, mode: "", path: null, bornAt: s.t,
-    x: 0, y: 0, dir: "down", ...o
+    x: 0, y: 0, dir: "down", ...(o.you ? { bank: { deposit: 0, loan: 0 }, ledger: [], ledgerToday: {} } : {}), ...o
   };
   if (!o.xp && p.age >= ADULT) p.xp[p.dream] = 12 + s.rnd() * 60;
   return p;
@@ -38,10 +38,11 @@ export function eat(s, p) {
   return kinds.size > 0;
 }
 
+/** Acordado, parado, perde-se 2 de energia por hora; o esforço (golpes, corrida, turnos) cobra à parte. */
 export function body(s, p, h, asleep) {
   p.food = Math.max(0, p.food - 2.2 * h * (p.age < ADULT ? 0.6 : 1));
   const housed = p.home != null;
-  p.rest = clamp(p.rest + (asleep ? (housed ? 14 : 10) : -5) * h, 0, 100);
+  p.rest = clamp(p.rest + (asleep ? (housed ? 14 : 10) : -2) * h, 0, 100);
   const winter = s.season === 3;
   const cold = winter && !p.warm && !(p.wants.clothes > s.t) && (s.hour < 7 || s.hour > 19);
   p.cold = cold;

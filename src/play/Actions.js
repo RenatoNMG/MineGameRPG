@@ -14,6 +14,9 @@ import { startSite, startUpgrade, deliver, checkDone, buildAt, pullFunds, siteRe
  * Cada função devolve uma mensagem de erro (string) ou null quando deu certo.
  */
 const SWING_HOURS = 0.5;
+/** Energia gasta: por golpe e por hora de turno. */
+const SWING_REST = 0.24;
+const SHIFT_REST = 2.6;
 
 export class Actions {
   constructor(game) { this.g = game; }
@@ -22,6 +25,9 @@ export class Actions {
 
   carry() { const s = this.s; return 120 + s.buildings.filter((b) => b.done && b.type === "depot" && b.owner === this.you.id).length * 150; }
   load() { return total(this.you.inv); }
+
+  /** Multiplicador de velocidade ao andar (veículos entram aqui). */
+  pace() { return 1; }
 
   /* ---------- Foco: com o que dá para interagir agora ---------- */
   focus() {
@@ -80,7 +86,7 @@ export class Actions {
     const tool = bestTool(you);
     practice(s, you, prof, SWING_HOURS * 1.5);
     if (tool && !have(you.inv, tool)) g.toast(`Quebrou: ${ITEMS[tool].name.toLowerCase()}.`);
-    you.rest = Math.max(0, you.rest - 0.95);
+    you.rest = Math.max(0, you.rest - SWING_REST);
     o.shake = 0.2;
     g.swingT = 0.34; g.swingIcon = bestTool(you) && o.def.tool ? bestTool(you) : item;
     g.sfx(o.def.tool ? (prof === "coletor" ? "chop" : "mine") : "pickup");
@@ -149,6 +155,7 @@ export class Actions {
     const k = seasonMult(s, r);
     g.pass(hours, () => {
       for (const [id, q] of Object.entries(r.out)) { put(you.inv, id, q * n * k); s.made(id, q * n * k); g.count("craft_" + id, n); }
+      you.rest = Math.max(0, you.rest - SHIFT_REST * hours);
       practice(s, you, r.prof, r.h * n * 1.3);
       // Usar a oficina dos outros tem custo.
       const b = s.buildings.find((x) => x.done && r.at.includes(stationOf(x.type)) && x.owner !== you.id);
@@ -178,7 +185,7 @@ export class Actions {
       const p = Object.keys(you.xp).find((k) => (you.xp[k] || 0) > (before[k] || 0) + 0.2);
       const gain = you.money - money;
       g.toast(you.idle ? "Faltou material para trabalhar o turno todo." : `Turno concluído${gain > 0.5 ? `: ${g.coins(gain)}` : ""}${p ? `, experiência em ${PROFESSIONS[p].name.toLowerCase()}` : ""}.`);
-    }, (h) => { if (you.rest < 6 || you.food < 5) return false; if (b.need) buildAt(s, you, b, h); else if (b.done) workAt(s, you, b, h); return true; });
+    }, (h) => { you.rest = Math.max(0, you.rest - SHIFT_REST * h); if (you.rest < 6 || you.food < 5) return false; if (b.need) buildAt(s, you, b, h); else if (b.done) workAt(s, you, b, h); return true; });
     return null;
   }
   payShift(b) {
@@ -306,11 +313,11 @@ export class Actions {
   bank(kind, n) {
     const { s, you } = this;
     if (!s.techs.has("banking")) return "Os bancos ainda não existem.";
-    const v = s.gov;
-    if (kind === "deposit") { const q = Math.min(n, you.money); you.money -= q; v.deposit += q; v.cash += q; return q ? null : "Sem dinheiro."; }
-    if (kind === "withdraw") { const q = Math.min(n, v.deposit, Math.max(0, v.cash)); you.money += q; v.deposit -= q; v.cash -= q; return q ? null : "O banco não tem esse valor em caixa."; }
-    if (kind === "loan") { const q = Math.min(n, v.loanLimit() - v.loan, v.cash * 0.6); if (q < 1) return "Crédito negado agora."; you.money += q; v.loan += q; v.cash -= q; return null; }
-    const q = Math.min(n, you.money, v.loan); you.money -= q; v.loan -= q; v.cash += q; return q ? null : "Nada a pagar.";
+    const v = s.gov; const a = you.bank;
+    if (kind === "deposit") { const q = Math.min(n, you.money); you.money -= q; a.deposit += q; v.cash += q; return q ? null : "Sem dinheiro."; }
+    if (kind === "withdraw") { const q = Math.min(n, a.deposit, Math.max(0, v.cash)); you.money += q; a.deposit -= q; v.cash -= q; return q ? null : "O banco não tem esse valor em caixa."; }
+    if (kind === "loan") { const q = Math.min(n, v.loanLimit() - a.loan, v.cash * 0.6); if (q < 1) return "Crédito negado agora."; you.money += q; a.loan += q; v.cash -= q; return null; }
+    const q = Math.min(n, you.money, a.loan); you.money -= q; a.loan -= q; v.cash += q; return q ? null : "Nada a pagar.";
   }
   caravan(place, cargo, order, purse) {
     const { s, you, g } = this;
