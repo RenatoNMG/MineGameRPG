@@ -1,0 +1,186 @@
+import { TILE, clamp } from "../core/util.js";
+import { readSave } from "../core/Save.js";
+import { eraOf } from "../data/eras.js";
+import { SEASONS } from "../sim/time.js";
+import { eraProgress } from "../sim/Growth.js";
+import { icon, face, btn, meter, esc, num } from "./html.js";
+import { bindCharts } from "./charts.js";
+import { COMMANDS } from "./commands.js";
+import * as self from "./panels/self.js";
+import * as economy from "./panels/economy.js";
+import * as world from "./panels/world.js";
+import { buildingCard, fireCard } from "./panels/places.js";
+
+/* UI — moldura: HUD, painéis, janelas e telas. O conteúdo vem de panels/ e as ações saem por commands.js. */
+export const PANELS = [
+  ["you", "Personagem", "H", "clothes", self.you], ["bag", "Mochila", "I", "hide", self.bag], ["craft", "Fabricar", "C", "toolStone", self.craft], ["build", "Construir", "B", "plank", economy.build],
+  ["market", "Mercado", "K", "berry", economy.market], ["finance", "Finanças", "F", "jewel", economy.finance], ["jobs", "Profissões", "J", "toolIron", self.jobs], ["tech", "Descobertas", "T", "book", world.tech],
+  ["people", "População", "O", "garment", world.people], ["society", "Sociedade", "G", "brick", world.society], ["history", "Histórico", "", "pottery", economy.history], ["map", "Mapa", "M", "crystal", world.map]
+];
+const $ = (id) => document.getElementById(id);
+const CONTROLS = [["W A S D", "andar"], ["Espaço, E ou clique", "coletar, falar, usar"], ["R", "comer"], ["1 2 3 e P", "velocidade e pausa"], ["Roda do mouse", "aproximar ou afastar"], ["I C B K", "mochila, fabricar, construir, mercado"], ["F J T O G M", "finanças, profissões, descobertas, população, sociedade, mapa"], ["N", "som"]];
+const controls = () => `<dl class="controls">${CONTROLS.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
+
+export class UI {
+  constructor(game) {
+    this.game = game;
+    this.dirty = true; this.tab = null; this.card = null; this.last = {};
+    this.mini = $("minimap").getContext("2d");
+    $("toolbar").innerHTML = PANELS.map(([id, name, key, ic]) => `<button data-open="${id}" title="${name}${key ? ` (${key})` : ""}">${icon(ic)}<span>${name}</span></button>`).join("");
+    $("tabs").innerHTML = PANELS.map(([id, name, , ic]) => `<button data-open="${id}">${icon(ic)}<span>${name}</span></button>`).join("");
+    if (window.matchMedia("(pointer: coarse)").matches) document.body.classList.add("touching");
+    window.addEventListener("pointerdown", (e) => { if (e.pointerType === "touch") document.body.classList.add("touching"); }, { capture: true });
+    document.addEventListener("click", (e) => this.click(e));
+    bindCharts($("page"));
+    setTimeout(() => game.input.bindTouch($("stick"), document.querySelectorAll("[data-act]")));
+  }
+
+  click(e) {
+    const el = e.target.closest("button");
+    if (!el) return;
+    const d = el.dataset; const g = this.game;
+    if (d.do) {
+      if (el.getAttribute("aria-disabled") === "true") { if (el.title) this.toast(el.title); return; }
+      const err = COMMANDS[d.do](g, d, this);
+      if (typeof err === "string") g.say(err); else if (!["sell", "buy", "eat", "gift", "use"].includes(d.do)) g.sfx("ui");
+      this.render();
+    } else if (d.open) { if (this.tab === d.open && !el.closest("#tabs")) this.closePanels(); else this.open(d.open); } else if ("close" in d) this.closePanels();
+    else if (d.speed) { g.action("speed", +d.speed); } else if (d.menu) this[d.menu](d); else if (el.id === "minimap-btn") this.toggle("map"); else if (el.id === "menu-btn") this.pause();
+    else return;
+    el.blur?.();
+  }
+  /** Ações sem volta pedem um segundo clique. */
+  sure(d, text) { const k = d.do + d.b; if (this.armed === k) { this.armed = null; return true; } this.armed = k; this.toast(`${text}: clique de novo.`); return false; }
+
+  blocking() { return !!(this.tab || this.card || this.modal || this.fading); }
+  toggle(id) { if (this.tab === id) this.closePanels(); else if (!this.modal && !this.fading) this.open(id); }
+  open(id) { if (this.game.mode !== "play") return; this.card = null; this.tab = id; $("dialog").hidden = true; $("book").hidden = false; this.game.input.reset(); this.last.page = null; this.render(); $("page").scrollTop = 0; const now = $("page").querySelectorAll(".tree section")[this.game.s.era - 1]; if (now) now.parentElement.scrollLeft = now.offsetLeft - now.parentElement.offsetLeft - 200; }
+  closePanels() { this.tab = null; this.card = null; this.armed = null; $("book").hidden = true; $("dialog").hidden = true; this.dirty = true; }
+  escape() { if (this.tab || this.card) this.closePanels(); else if (this.modal === "pause") this.resume(); else if (!this.modal) this.pause(); }
+
+  person(p, near = true) { if (near) this.game.act.talk(p); this.show(() => world.personCard(this.game, p)); }
+  building(b) { this.show(() => (this.game.s.buildings.includes(b) ? buildingCard(this.game, b) : null)); }
+  fire() { this.show(() => fireCard(this.game)); }
+  show(make) { this.card = make; this.tab = null; $("book").hidden = true; this.game.input.reset(); this.render(); $("dialog").scrollTop = 0; }
+
+  render() {
+    this.dirty = true;
+    const g = this.game;
+    if (this.tab) {
+      const [, name, , , make] = PANELS.find((p) => p[0] === this.tab);
+      const page = $("page"); const top = page.scrollTop; const side = page.querySelector(".tree")?.scrollLeft;
+      $("page-title").textContent = name;
+      page.innerHTML = make(g, this); page.scrollTop = top; if (side && page.querySelector(".tree")) page.querySelector(".tree").scrollLeft = side;
+      for (const b of $("tabs").children) b.classList.toggle("on", b.dataset.open === this.tab);
+      const on = $("tabs").querySelector(".on"); if (on && innerWidth <= 820) $("tabs").scrollLeft = on.offsetLeft - $("tabs").offsetLeft - 60;
+      const big = $("bigmap"); if (big) this.drawMap(big.getContext("2d"), big.width, big.height, 0);
+    }
+    if (this.card) {
+      const c = this.card(); const el = $("dialog");
+      if (!c) { this.closePanels(); return; }
+      const top = el.scrollTop; el.hidden = false;
+      el.innerHTML = `<header>${c.face || ""}<div><h2>${esc(c.title)}</h2><span>${c.sub}</span></div><button class="close" data-close aria-label="Fechar">✕</button></header><div class="body">${c.html}</div>`; el.scrollTop = top;
+    }
+  }
+
+  /* ---------- HUD ---------- */
+  set(id, v) { if (this.last[id] !== v) { this.last[id] = v; $(id).textContent = v; } }
+  html(id, v) { if (this.last[id] !== v) { this.last[id] = v; $(id).innerHTML = v; } }
+  width(id, k) { const v = `${(clamp(k, 0, 1) * 100).toFixed(1)}%`; if (this.last["w" + id] !== v) { this.last["w" + id] = v; $(id).style.width = v; } }
+
+  update(dt) {
+    const g = this.game; const s = g.s; const you = s.you;
+    if (g.mode !== "play" || !you) return;
+    const e = eraOf(s.era);
+    this.set("money", g.coins(you.money));
+    this.width("hp-bar", you.health / 100); this.width("food-bar", you.food / 100); this.width("rest-bar", you.rest / 100);
+    const hud = $("hud"); hud.classList.toggle("low-food", you.food < 20); hud.classList.toggle("low-rest", you.rest < 12); hud.classList.toggle("low-hp", you.health < 35);
+    const m = Math.floor(s.hour * 6) * 10;
+    this.set("clock", `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`);
+    this.set("date", `${SEASONS[s.season]}, ano ${s.year}`);
+    this.set("place", innerWidth <= 820 ? `${SEASONS[s.season]}, ano ${s.year}` : `${e.place} de Eldor`);
+    this.prompt();
+    if ((this.miniT = (this.miniT || 0) - dt) <= 0) { this.miniT = 0.2; this.drawMap(this.mini, 120, 96, 56); if (this.last.speed !== g.speed) { this.last.speed = g.speed; document.querySelectorAll("[data-speed]").forEach((b) => b.classList.toggle("on", [0, 1, 3, 8][+b.dataset.speed] === g.speed)); } }
+    if (this.dirty || (this.slowT = (this.slowT || 0) - dt) <= 0) { this.dirty = false; this.slowT = 0.5; this.slow(e); }
+  }
+  slow(e) {
+    const g = this.game; const s = g.s; const you = s.you; const q = eraProgress(s);
+    if (this.last.accent !== e.accent) { this.last.accent = e.accent; document.documentElement.style.setProperty("--accent", e.accent); }
+    this.html("portrait", face(you, s.era)); this.set("name", you.name);
+    this.set("era-name", e.name); this.width("era-bar", q ? q.k : 1);
+    this.set("era-next", q ? `${s.people.length} habitantes · ${Math.round(q.k * 100)}% para a ${q.era.name}` : `${s.people.length} habitantes`);
+    const tips = [];
+    if (you.cold) tips.push("Está frio: fique junto ao fogo, vista roupas ou guarde lenha em casa.");
+    if (you.rest < 12) tips.push("Você está exausto. Durma em casa ou junto à fogueira.");
+    if (you.food < 20) tips.push("Você está com fome. Pressione R para comer.");
+    this.html("tracker", tips.map((t) => `<div class="tip">${t}</div>`).join("") + g.nextGoals().map((x) => `<div><span>${x.text}</span>${meter(x.k)}</div>`).join(""));
+  }
+
+  prompt() {
+    const g = this.game; const el = $("prompt");
+    const f = !this.blocking() && !g.buildType ? g.focus : null;
+    if (el.hidden !== !f) el.hidden = !f;
+    if (!f) return;
+    if (this.last.prompt !== f.label) { this.last.prompt = f.label; el.lastElementChild.textContent = f.label; el.classList.toggle("locked", !!f.locked); }
+    const z = g.renderer.zoom;
+    el.style.transform = `translate(-50%,-100%) translate(${Math.round(clamp((f.x - g.camera.x) * z, 110, innerWidth - 110))}px,${Math.round(clamp((f.y - g.camera.y) * z, 90, innerHeight - 90))}px)`;
+  }
+
+  drawMap(ctx, w, h, span) {
+    const { s, renderer: r } = this.game; const { world: map } = s; const you = s.you;
+    const k = span ? w / span : Math.min(w / map.cols, h / map.rows);
+    const cx = span ? clamp(you.x / TILE, w / k / 2, map.cols - w / k / 2) : map.cols / 2; const cy = span ? clamp(you.y / TILE, h / k / 2, map.rows - h / k / 2) : map.rows / 2;
+    const px = (x) => Math.round(w / 2 + (x / TILE - cx) * k); const py = (y) => Math.round(h / 2 + (y / TILE - cy) * k);
+    ctx.imageSmoothingEnabled = false; ctx.fillStyle = "#0e110d"; ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(r.minimap, px(0), py(0), map.cols * k, map.rows * k);
+    const dot = (o, c, q) => { ctx.fillStyle = "#15120f"; ctx.fillRect(px(o.x) - q - 1, py(o.y) - q - 1, q * 2 + 2, q * 2 + 2); ctx.fillStyle = c; ctx.fillRect(px(o.x) - q, py(o.y) - q, q * 2, q * 2); };
+    dot({ x: (map.center.c + 0.5) * TILE, y: map.center.r * TILE }, "#ff9d4a", 2);
+    for (const p of s.people) if (!p.you) { ctx.fillStyle = "#f4ead0"; ctx.fillRect(px(p.x) - 1, py(p.y) - 1, 2, 2); }
+    dot(you, "#fff", 2);
+  }
+
+  toast(text) {
+    const box = $("toasts");
+    if (box.lastElementChild?.textContent === text) return;
+    const d = document.createElement("div"); d.textContent = text; box.append(d);
+    while (box.children.length > 3) box.firstElementChild.remove();
+    setTimeout(() => { d.classList.add("out"); setTimeout(() => d.remove(), 400); }, 2600 + text.length * 35);
+  }
+  fade(work) {
+    this.fading = true; $("fade").classList.add("on");
+    setTimeout(() => { try { work(); } finally { this.render(); setTimeout(() => { this.fading = false; $("fade").classList.remove("on"); }, 120); } }, 260);
+  }
+
+  /* ---------- Telas ---------- */
+  screen(name, html, cls = "soft") { this.modal = name; const o = $("overlay"); o.className = `overlay ${cls}`; o.innerHTML = `<div>${html}</div>`; o.scrollTop = 0; o.querySelector(".primary")?.focus({ preventScroll: true }); }
+  resume() { this.modal = null; $("overlay").innerHTML = ""; this.game.input.reset(); if (this.queue?.length) this.queue.shift()(); }
+  message(title, text) { if (this.modal || this.heir) { (this.queue ||= []).push(() => this.message(title, text)); return; } this.screen("message", `<h2>${esc(title)}</h2><p class="lead">${esc(text)}</p><button class="primary" data-menu="resume">Continuar</button>`); }
+
+  title() {
+    const old = readSave(); const you = old?.society.people.find((p) => p.id === old.society.youId);
+    document.body.classList.add("in-title");
+    this.screen("title", `<h1>As Minas<br>de Eldor</h1><p class="lead">Doze pessoas, uma fogueira e um vale inteiro pela frente. Trabalhe, negocie, construa e veja uma civilização nascer ao seu redor.</p>
+      ${you ? `<div class="row"><button class="primary" data-menu="load">Continuar com ${esc(you.name)}</button><button data-menu="fresh">Novo jogo</button></div><p class="hint">${eraOf(old.society.era).name}, dia ${Math.floor(old.society.t / 24)}, ${old.society.people.length} habitantes</p>` : this.form()}${controls()}`, "title");
+  }
+  form() { return `<form id="new"><label>Nome <input name="name" value="Kael" maxlength="14" autocomplete="off"></label><fieldset><legend>Aparência</legend><label><input type="radio" name="sex" value="m" checked> Cabelo curto</label><label><input type="radio" name="sex" value="f"> Cabelo longo</label></fieldset></form><button class="primary" data-menu="create">Acender a fogueira</button>`; }
+  fresh() { this.screen("title", `<h2>Novo jogo</h2><p class="lead">Começar de novo apaga a civilização salva neste navegador.</p>${this.form()} <button data-menu="title">Voltar</button>`, "title"); }
+  create() { const f = new FormData($("new")); this.game.erase(); this.game.start(false, { name: (f.get("name") || "").trim() || "Kael", sex: f.get("sex") }); }
+  load() { this.game.start(true); }
+  begin() { document.body.classList.remove("in-title"); this.modal = null; this.heir = false; this.queue = []; $("overlay").innerHTML = ""; this.last = {}; this.closePanels(); }
+  intro() { this.message(`Você é ${this.game.s.you.name}`, "Você não tem casa, nem ferramentas, e quase nada para comer. Os outros também não. Pegue galhos e pedras soltas, faça sua primeira ferramenta e venda o que colher junto à fogueira. O resto do vale trabalha, negocia e cresce com você."); }
+  pause() { this.closePanels(); this.screen("pause", `<h2>Pausa</h2><div class="row"><button class="primary" data-menu="resume">Continuar</button><button data-menu="keep">Salvar</button><button data-menu="sound">${this.game.audio.muted ? "Ligar" : "Desligar"} som</button><button data-menu="leave">Salvar e sair</button></div><p class="hint">O jogo também salva sozinho a cada 45 segundos e quando você dorme.</p>${controls()}`); }
+  keep() { this.toast(this.game.save() ? "Progresso salvo." : "O navegador bloqueou o salvamento."); }
+  sound() { this.game.audio.toggle(); this.pause(); }
+  leave() { this.game.save(); this.game.mode = "title"; this.title(); }
+  era(e) {
+    const show = () => { this.closePanels(); this.screen("era", `<p class="kicker">Ano ${this.game.s.year}</p><h1 style="color:${e.accent}">${e.name}</h1><p class="lead">${e.text} O lugar agora é ${e.place === "Povoado" || e.place === "Acampamento" ? "um" : "uma"} ${e.place.toLowerCase()}, e o dinheiro se conta em ${e.coin[1]}.</p><button class="primary" data-menu="resume">Continuar</button>`); };
+    if (this.modal) (this.queue ||= []).push(show); else show();
+  }
+  succession(list) {
+    this.heir = list; const s = this.game.s;
+    this.closePanels();
+    this.screen("heir", `<h2>${esc(s.you.name)} descansou aos ${Math.floor(s.you.age)} anos</h2><p class="lead">O vale segue. Quem continua esta história?</p><div class="heirs">${list.map((p) => `<button data-menu="choose" data-id="${p.id}">${face(p, s.era)}<b>${esc(p.name)}</b><span>${Math.floor(p.age)} anos, ${p.parents.includes(s.youId) ? "da sua família" : "da comunidade"}</span></button>`).join("")}</div><p class="hint">Filhos herdam 95% do dinheiro e metade da experiência. Outros herdam 80% e um terço.</p>`);
+  }
+  choose(d) { const p = this.game.s.person(+d.id); this.heir = false; this.game.inherit(p); this.resume(); this.last = {}; this.toast(`Agora você é ${p.name}.`); }
+}
+export { btn, num };

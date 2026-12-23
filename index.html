@@ -2,26 +2,57 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#10140f">
-  <title>MineGame RPG</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#14120f">
+  <meta name="description" content="Simulador de civilização em pixel art: comece na idade da pedra e viva a evolução de uma sociedade com economia própria.">
+  <title>As Minas de Eldor</title>
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./style.css">
 </head>
-<body>
+<body class="in-title">
   <main id="game">
-    <header class="hud" aria-label="Status do personagem">
-      <h1>MineGame RPG</h1>
-      <div class="status">
-        <span>Vida <strong id="hp-value">100 / 100</strong></span>
-        <div class="bar"><div id="hp-bar" class="fill health"></div></div>
-        <span>Mana <strong id="mana-value">40 / 40</strong></span>
-        <div class="bar"><div id="mana-bar" class="fill mana"></div></div>
+    <canvas id="game-canvas" width="960" height="540" aria-label="Vale de Eldor">Seu navegador não oferece suporte ao elemento canvas.</canvas>
+
+    <div id="hud">
+      <section class="self" aria-label="Seu personagem">
+        <button data-open="you" id="portrait" class="portrait" aria-label="Abrir personagem"></button>
+        <div class="self-info">
+          <div class="self-top"><b id="name"></b><span id="money"></span></div>
+          <div class="bar hp"><i id="hp-bar"></i><span>Saúde</span></div>
+          <div class="bar food"><i id="food-bar"></i><span>Comida</span></div>
+          <div class="bar rest"><i id="rest-bar"></i><span>Energia</span></div>
+        </div>
+      </section>
+
+      <section class="age" aria-label="Era e tempo">
+        <button data-open="society" class="age-title"><b id="era-name"></b><span class="era-track"><i id="era-bar"></i></span><small id="era-next"></small></button>
+        <div class="time"><span id="date"></span><b id="clock"></b><div class="speeds" role="group" aria-label="Velocidade do tempo"><button data-speed="0" aria-label="Pausar">❚❚</button><button data-speed="1" aria-label="Velocidade normal">1×</button><button data-speed="2" aria-label="Três vezes mais rápido">3×</button><button data-speed="3" aria-label="Oito vezes mais rápido">8×</button></div></div>
+      </section>
+
+      <section class="corner">
+        <button id="minimap-btn" class="minimap" aria-label="Abrir mapa"><canvas id="minimap" width="120" height="96"></canvas></button>
+        <span id="place" class="place"></span>
+        <div id="tracker" class="tracker" aria-live="polite"></div>
+      </section>
+
+      <div id="prompt" class="prompt" hidden><kbd>E</kbd><span></span></div>
+      <nav id="toolbar" class="toolbar" aria-label="Painéis"></nav>
+      <button id="menu-btn" class="menu-btn">Menu</button>
+      <div class="touch" aria-hidden="true">
+        <div id="stick" class="stick"><i></i></div>
+        <div class="pad"><button data-act="eat">Comer</button><button data-act="act" class="big">Agir</button></div>
       </div>
-    </header>
-    <canvas id="game-canvas" width="960" height="540" aria-label="Área do jogo">
-      Seu navegador não oferece suporte ao elemento canvas.
-    </canvas>
-    <p class="controls-hint">Movimentação: WASD ou setas do teclado</p>
+    </div>
+
+    <section id="book" class="book" role="dialog" aria-labelledby="page-title" hidden>
+      <nav id="tabs" class="tabs" aria-label="Painéis"></nav>
+      <header><h2 id="page-title"></h2><button class="close" data-close aria-label="Fechar">✕</button></header>
+      <div id="page" class="page"></div>
+    </section>
+    <section id="dialog" class="dialog" role="dialog" aria-label="Detalhes" hidden></section>
+    <div id="toasts" role="status" aria-live="polite"></div>
+    <section id="overlay" class="overlay"></section>
+    <div id="fade"></div>
   </main>
   <script type="module" src="./main.js"></script>
 </body>

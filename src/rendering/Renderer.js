@@ -1,0 +1,291 @@
+import { TILE, clamp, hash2 } from "../core/util.js";
+import { T } from "../world/tiles.js";
+import { BUILDINGS } from "../data/buildings.js";
+import { FASHION } from "../data/people.js";
+import { eraOf } from "../data/eras.js";
+import { GATHER, recipeById } from "../data/recipes.js";
+import { stamp, PX, sprite, cached } from "./paint.js";
+import { itemIcon } from "./ItemIcons.js";
+import { human, object, stump } from "./Sprites.js";
+import { paintGround, paintTile, paintMinimap } from "./Ground.js";
+import { drawBuilding, buildingSprite, chimneys, lit } from "./Buildings.js";
+
+/* RENDER — só lê o estado. Ordem: chão, objetos por profundidade, fumaça, luz, clima, textos. */
+const cart = () => cached("cart", () => sprite(26, 17, (p) => { p(2, 5, 15, 7, "#8d5f35"); p(2, 5, 15, 1, "#c79a5c"); p.oval(9, 4, 7, 4, "#e6dcc0"); p.oval(5, 13, 3, 3, "#5f3d22"); p.oval(14, 13, 3, 3, "#5f3d22"); p(17, 9, 3, 1, "#5f3d22"); p(19, 6, 6, 5, "#7a5a42"); p(23, 3, 3, 4, "#7a5a42"); p(19, 11, 1, 4, "#4a362a"); p(23, 11, 1, 4, "#4a362a"); }));
+
+export function lookOf(p, era) {
+  const set = FASHION[era - 1];
+  const shirt = p.you ? "#4b6e9c" : set[p.look.cloth % set.length];
+  const hat = p.age < 14 ? null : { agricultor: "#d8b45c", minerador: era > 4 ? "#e8b830" : null, construtor: era > 4 ? "#e07a30" : null, comerciante: era > 2 && era < 6 ? "#5a3a5e" : null }[p.prof];
+  return { hair: p.age > 60 ? "#c9c6be" : p.look.hair, skin: p.look.skin, shirt, trim: p.you ? "#d6b56f" : "#c9b48a", pants: era > 4 ? "#2f3440" : "#4a3a30", boots: "#4a362a", longHair: p.look.long, beard: p.sex === "m" && p.age > 45 && p.look.cloth % 2 === 0, hat };
+}
+export const portrait = (p, era) => { const L = lookOf(p, era); return human(`p${Object.values(L).join()}`, L, "down", 0); };
+
+export class Renderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext("2d");
+    this.light = document.createElement("canvas");
+    this.lctx = this.light.getContext("2d");
+    this.userZoom = 1;
+    this.resize();
+    window.addEventListener("resize", () => this.resize());
+  }
+
+  resize() {
+    const w = window.innerWidth || 960;
+    const h = window.innerHeight || 540;
+    this.zoom = Math.max(0.5, (Math.max(1, Math.round(Math.min(w / 900, h / 520) * 4) / 4)) * this.userZoom);
+    this.canvas.width = Math.ceil(w / this.zoom);
+    this.canvas.height = Math.ceil(h / this.zoom);
+    this.light.width = Math.ceil(this.canvas.width / 2);
+    this.light.height = Math.ceil(this.canvas.height / 2);
+  }
+  zoomBy(k) { this.userZoom = clamp(Math.round((this.userZoom + k) * 4) / 4, 0.5, 2); this.resize(); }
+
+  setWorld(s) { this.season = s.season; this.modern = s.world.modern = s.era >= 6; this.ground = paintGround(s.world, s.season); this.refreshMinimap(s); }
+  refreshMinimap(s) { this.minimap = paintMinimap(s.world, s.buildings, BUILDINGS); }
+
+  sync(s) {
+    if (this.season !== s.season || this.modern !== s.era >= 6) { this.setWorld(s); s.world.dirtyTiles.length = 0; return; }
+    if (!s.world.dirtyTiles.length) return;
+    const g = this.ground.getContext("2d");
+    for (const [c, r] of s.world.dirtyTiles) for (const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) if (c + a >= 0 && r + b >= 0 && c + a < s.world.cols && r + b < s.world.rows) paintTile(g, s.world, c + a, r + b, s.season);
+    s.world.dirtyTiles.length = 0;
+  }
+
+  draw(game) {
+    const { ctx, canvas } = this;
+    const { camera: cam, s, clock: t } = game;
+    const { world } = s;
+    const you = s.you;
+    this.sync(s);
+    cam.w = canvas.width; cam.h = canvas.height;
+    const ox = Math.round(cam.x);
+    const oy = Math.round(cam.y);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = "#0b0d0a"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.translate(-ox, -oy);
+    const sx = Math.max(0, Math.floor(ox / PX));
+    const sy = Math.max(0, Math.floor(oy / PX));
+    const sw = Math.min(this.ground.width - sx, Math.ceil(canvas.width / PX) + 2);
+    const sh = Math.min(this.ground.height - sy, Math.ceil(canvas.height / PX) + 2);
+    if (sw > 0 && sh > 0) ctx.drawImage(this.ground, sx, sy, sw, sh, sx * PX, sy * PX, sw * PX, sh * PX);
+
+    const v = { x0: ox - 100, y0: oy - 40, x1: ox + canvas.width + 100, y1: oy + canvas.height + 210 };
+    const seen = (o) => o.x > v.x0 && o.x < v.x1 && o.y > v.y0 && o.y < v.y1;
+    this.view = v;
+    this.water(world, v, t);
+
+    const list = [];
+    for (const { o, at } of world.gone) if (at > 0 && o.type === "tree" && seen(o) && !world.taken[Math.floor((o.y - 6) / TILE) * world.cols + Math.floor(o.x / TILE)]) list.push([o.y - 6, () => stamp(ctx, stump(), o.x, o.y)]);
+    for (const o of world.objects) if (seen(o)) list.push([o.b && BUILDINGS[o.b.type].flat ? o.y - 60 : o.type === "shoal" ? -1 : o.y, () => this.object(o, game, t)]);
+    for (const p of s.people) {
+      if (!seen(p) || p === you) continue;
+      if (p.asleep && p.home != null) continue; // Dormindo dentro de casa.
+      list.push([p.y, () => this.person(p, game, t)]);
+    }
+    if (you) list.push([you.y, () => this.you(game, t)]);
+    for (const c of s.trade.caravans) { const q = this.caravanSpot(game, c); if (q && seen(q)) list.push([q.y, () => { this.shadow(q.x, q.y, 22); stamp(ctx, cart(), q.x, q.y, { flip: q.flip }); }]); }
+    list.sort((a, b) => a[0] - b[0]).forEach(([, f]) => f());
+
+    if (game.buildType) this.preview(game);
+    this.smoke(s, t, seen);
+    for (const q of game.particles) { ctx.globalAlpha = clamp(q.life / q.max, 0, 1); ctx.fillStyle = q.color; ctx.fillRect(Math.round(q.x), Math.round(q.y), q.size, q.size); }
+    ctx.globalAlpha = 1;
+    this.lighting(game, ox, oy, t);
+    this.weather(s, t);
+    this.labels(game, t);
+  }
+
+  shadow(x, y, r) { const { ctx } = this; ctx.fillStyle = "rgba(8,12,10,.28)"; ctx.beginPath(); ctx.ellipse(Math.round(x), Math.round(y), r, r * 0.38, 0, 0, 7); ctx.fill(); }
+
+  water(world, v, t) {
+    const { ctx } = this;
+    ctx.fillStyle = "rgba(190,230,240,.5)";
+    for (let r = Math.max(0, Math.floor(v.y0 / TILE)); r < Math.min(world.rows, v.y1 / TILE); r++) for (let c = Math.max(0, Math.floor(v.x0 / TILE)); c < Math.min(world.cols, v.x1 / TILE); c++) {
+      if (world.tile(c, r) !== T.WATER) continue;
+      const k = (t * 0.5 + c * 0.37 + r * 0.61) % 2;
+      if (k < 1) ctx.fillRect(c * TILE + 6 + Math.round(k * 12), r * TILE + 8 + ((c * 7 + r * 5) % 14), k < 0.5 ? 6 : 4, 2);
+    }
+  }
+
+  object(o, game, t) {
+    const { ctx } = this;
+    const { s } = game;
+    const you = s.you;
+    if (o.b) {
+      const d = BUILDINGS[o.b.type];
+      const h = d.flat ? 0 : buildingSprite(o.b.type).height * 2;
+      const hide = you && !d.flat && o.b.done && Math.abs(you.x - o.x) < d.w * 16 && you.y < o.y - 30 && you.y > o.y - h - 6;
+      if (!d.flat && o.b.done) { ctx.fillStyle = "rgba(8,12,10,.25)"; ctx.fillRect(o.b.c * TILE + 4, o.y - 6, d.w * TILE - 6, 12); }
+      drawBuilding(ctx, o.b, o, t, s.season, hide ? 0.45 : 1);
+      return;
+    }
+    if (!["herb", "claypit", "shoal", "branch", "pebble", "burrow"].includes(o.type)) this.shadow(o.x, o.y - 2, o.type === "tree" ? 20 : 14);
+    const hide = you && o.type === "tree" && Math.abs(you.x - o.x) < 30 && you.y < o.y && you.y > o.y - 78;
+    const k = o.shake > 0 ? Math.sin(o.shake * 70) * 3 : 0;
+    stamp(ctx, object(o.type, { v: o.v, season: s.season }, t), o.x + k, o.y, { alpha: hide ? 0.45 : 1 });
+  }
+
+  person(p, game, t) {
+    const { ctx } = this;
+    const { s } = game;
+    const L = lookOf(p, s.era);
+    const child = p.age < 14 ? 1.1 + (p.age / 14) * 0.8 : PX;
+    if (p.age < 2 && p.guardian && !p.asleep) { const g = s.person(p.guardian); if (g && Math.abs(g.x - p.x) < 40) return; }
+    this.shadow(p.x, p.y, child * 5);
+    const spr = human(Object.values(L).join(), L, p.dir, p.moving ? Math.floor(p.id + t * 7) : 0);
+    if (p.asleep) { ctx.save(); ctx.translate(Math.round(p.x), Math.round(p.y)); ctx.rotate(Math.PI / 2); stamp(ctx, spr, 0, 10, { scale: child }); ctx.restore(); return; }
+    const busy = p.mode === "work" && !p.path && p.job && !p.job.rest && !p.idle;
+    stamp(ctx, spr, p.x, p.y - (busy ? Math.abs(Math.sin(t * 5 + p.id)) * 2 : 0), { flip: p.dir === "left", scale: child });
+    if (busy) this.swing(p, this.workIcon(s, p), t + p.id);
+    if (p.mode === "market" && p.path && p.job?.item) ctx.drawImage(itemIcon(p.job.item), Math.round(p.x - 8), Math.round(p.y - 62), 16, 16);
+  }
+  workIcon(s, p) {
+    if (p.job.item) return p.job.item;
+    if (p.job.site) return "toolStone";
+    const r = recipeById[s.building(p.job.b)?.recipe];
+    return r ? Object.keys(r.out)[0] : "book";
+  }
+  swing(p, icon, t) {
+    const { ctx } = this;
+    const side = p.dir === "left" ? -1 : 1;
+    ctx.save(); ctx.translate(Math.round(p.x + side * 14), Math.round(p.y - 20)); ctx.rotate(Math.sin(t * 5) * 0.5 * side); ctx.drawImage(itemIcon(icon), -8, -9, 17, 17); ctx.restore();
+  }
+
+  you(game, t) {
+    const { ctx } = this;
+    const { s } = game;
+    const p = s.you;
+    const L = lookOf(p, s.era);
+    this.shadow(p.x, p.y, 11);
+    ctx.strokeStyle = eraOf(s.era).accent; ctx.lineWidth = 1.5; ctx.globalAlpha = 0.8; ctx.beginPath(); ctx.ellipse(p.x, p.y, 14, 6, 0, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
+    stamp(ctx, human(Object.values(L).join(), L, p.dir, game.moving ? Math.floor(t * 9) : 0), p.x, p.y, { flip: p.dir === "left" });
+    if (game.swingT > 0) this.swing(p, game.swingIcon, (0.34 - game.swingT) * 3);
+  }
+
+  caravanSpot(game, c) {
+    const { s } = game;
+    const out = (s.t - c.from) / 3;
+    const back = (c.back - s.t) / 3;
+    const k = Math.min(out, back);
+    if (k > 1 || k < 0) return null;
+    const { center } = s.world;
+    const a = { x: center.c * TILE, y: (center.r + 3) * TILE };
+    const right = c.place === "rioclaro";
+    const b = { x: right ? s.world.width - 60 : 60, y: 43 * TILE };
+    return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * Math.min(1, k * 4), flip: right !== out < back };
+  }
+
+  preview(game) {
+    const { ctx } = this;
+    const { c, r, ok } = game.ghost;
+    const d = BUILDINGS[game.buildType];
+    ctx.fillStyle = ok ? "rgba(140,220,120,.3)" : "rgba(220,90,70,.35)";
+    ctx.fillRect(c * TILE, r * TILE, d.w * TILE, d.h * TILE);
+    ctx.strokeStyle = ok ? "#b8f09c" : "#ff9a86"; ctx.lineWidth = 2;
+    ctx.strokeRect(c * TILE + 1, r * TILE + 1, d.w * TILE - 2, d.h * TILE - 2);
+    if (!d.flat) stamp(ctx, buildingSprite(game.buildType), (c + d.w / 2) * TILE, (r + d.h) * TILE - 2, { alpha: 0.6 });
+  }
+
+  smoke(s, t, seen) {
+    const { ctx } = this;
+    for (const o of s.world.nodes.building || s.world.objects) {
+      if (!o.b?.done || !seen(o)) continue;
+      const on = BUILDINGS[o.b.type].housing ? s.season === 3 || s.night > 0.4 : o.b.workers.length && s.hour > 6 && s.hour < 18;
+      if (!on) continue;
+      const big = o.b.type === "factory" || o.b.type === "power";
+      for (const [x, y] of chimneys(o.b, o)) for (let i = 0; i < (big ? 6 : 4); i++) {
+        const k = (t * 0.28 + i / (big ? 6 : 4) + x * 0.01) % 1;
+        ctx.globalAlpha = (1 - k) * (big ? 0.5 : 0.35); ctx.fillStyle = big ? "#4a474c" : "#c9c9c4";
+        const q = (big ? 6 : 4) + k * (big ? 16 : 9);
+        ctx.fillRect(Math.round(x + k * 22 + Math.sin(t + i) * 3 - q / 2), Math.round(y - k * (big ? 70 : 44) - q / 2), q, q);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  weather(s, t) {
+    const { ctx, view: v } = this;
+    if (s.season !== 3 && s.season !== 2) return;
+    const snow = s.season === 3;
+    ctx.fillStyle = snow ? "rgba(255,255,255,.75)" : "rgba(214,140,52,.8)";
+    const w = v.x1 - v.x0; const h = v.y1 - v.y0;
+    for (let i = 0; i < (snow ? 90 : 14); i++) {
+      const fall = snow ? 34 + (i % 5) * 9 : 22;
+      const x = (((hash2(i, 1) * w + Math.sin(t * 0.7 + i) * 26 + t * 14 - v.x0) % w) + w) % w;
+      const y = (((hash2(i, 2) * h + t * fall - v.y0) % h) + h) % h;
+      const z = snow ? 2 + (i % 2) : 3;
+      ctx.fillRect(Math.round(v.x0 + x), Math.round(v.y0 + y), z, snow ? z : 2);
+    }
+  }
+
+  lighting(game, ox, oy, t) {
+    const { s } = game;
+    const electric = s.count("power") > 0;
+    const dark = s.night * (electric ? 0.52 : 0.66);
+    if (dark < 0.02) return;
+    const { lctx: l, light, ctx } = this;
+    l.setTransform(1, 0, 0, 1, 0, 0);
+    l.globalCompositeOperation = "source-over";
+    l.clearRect(0, 0, light.width, light.height);
+    l.globalAlpha = dark; l.fillStyle = "#0b1433"; l.fillRect(0, 0, light.width, light.height);
+    l.globalAlpha = 1;
+    l.globalCompositeOperation = "destination-out";
+    const glows = [];
+    const hole = (x, y, r, k = 1, color = null) => {
+      const X = (x - ox) / 2; const Y = (y - oy) / 2; const R = r / 2;
+      if (X < -R || Y < -R || X > light.width + R || Y > light.height + R) return;
+      const g = l.createRadialGradient(X, Y, 0, X, Y, R);
+      g.addColorStop(0, `rgba(0,0,0,${k})`); g.addColorStop(0.45, `rgba(0,0,0,${k * 0.7})`); g.addColorStop(1, "rgba(0,0,0,0)");
+      l.fillStyle = g; l.fillRect(X - R, Y - R, R * 2, R * 2);
+      if (color) glows.push([x - ox, y - oy, r * 0.8, color]);
+    };
+    const flick = 1 + Math.sin(t * 11) * 0.025 + Math.sin(t * 17) * 0.02;
+    if (s.you) hole(s.you.x, s.you.y - 14, 130, 0.9);
+    const lamp = electric ? "#dff0ff" : "#ffc36a";
+    for (const o of s.world.objects) {
+      if (o.def.light) hole(o.x, o.y - 14, o.def.light * flick, 0.95, o.def.glow);
+      if (o.b?.done && lit(o.b.type)) { hole(o.x - 24, o.y - 30, electric ? 150 : 95, 0.8, lamp); hole(o.x + 24, o.y - lit(o.b.type), electric ? 150 : 80, 0.7, lamp); }
+      else if (o.b?.done && ["plaza", "market"].includes(o.b.type)) hole(o.x, o.y + 10, 170, 0.8, lamp);
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(light, 0, 0, light.width * 2, light.height * 2);
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalCompositeOperation = "lighter";
+    for (const [x, y, r, color] of glows) {
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, color); g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.globalAlpha = dark * 0.16; ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+    ctx.translate(-ox, -oy);
+  }
+
+  text(str, x, y, color, size = 12) {
+    const { ctx } = this;
+    ctx.font = `700 ${size}px "Trebuchet MS", "Segoe UI", sans-serif`;
+    ctx.textAlign = "center"; ctx.lineWidth = 3; ctx.lineJoin = "round"; ctx.strokeStyle = "#15120f";
+    ctx.strokeText(str, Math.round(x), Math.round(y)); ctx.fillStyle = color; ctx.fillText(str, Math.round(x), Math.round(y));
+  }
+
+  labels(game, t) {
+    const { s, focus } = game;
+    const you = s.you;
+    for (const p of s.people) {
+      if (p === you || (p.asleep && p.home != null)) continue;
+      const near = you && Math.hypot(p.x - you.x, p.y - you.y) < 95;
+      const h = p.age < 14 ? 36 : 54;
+      if (p.sick) this.text("✚", p.x, p.y - h - 12, "#8fe0a0", 15); else if (p.food < 12) this.text("!", p.x, p.y - h - 12, "#ff9a70", 17);
+      if (p.talk > s.t) this.text("…", p.x, p.y - h - 6 + Math.sin(t * 5 + p.id) * 2, "#fff", 18);
+      if (near || focus?.person === p) this.text(p.name, p.x, p.y - h, s.you.partner === p.id ? "#ffb0c0" : "#e9e4d2", 11);
+    }
+    for (const f of game.floaters) { this.ctx.globalAlpha = clamp(f.life * 2.5, 0, 1); this.text(f.text, f.x, f.y, f.color, f.big ? 18 : 13); }
+    this.ctx.globalAlpha = 1;
+  }
+}
+export { GATHER };

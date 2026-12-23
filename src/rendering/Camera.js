@@ -1,17 +1,13 @@
 export class Camera {
-  constructor(viewportWidth, viewportHeight, worldWidth, worldHeight) {
-    this.x = 0;
-    this.y = 0;
-    this.viewportWidth = viewportWidth;
-    this.viewportHeight = viewportHeight;
-    this.worldWidth = worldWidth;
-    this.worldHeight = worldHeight;
-  }
+  constructor() { this.x = 0; this.y = 0; this.w = 960; this.h = 540; }
 
-  follow(target) {
-    const maxX = Math.max(0, this.worldWidth - this.viewportWidth);
-    const maxY = Math.max(0, this.worldHeight - this.viewportHeight);
-    this.x = Math.max(0, Math.min(maxX, target.x - this.viewportWidth / 2));
-    this.y = Math.max(0, Math.min(maxY, target.y - this.viewportHeight / 2));
+  follow(target, world, dt = 1) {
+    const k = 1 - Math.exp(-9 * dt);
+    // Mapa menor que a tela fica centralizado.
+    const fit = (v, view, size) => (size <= view ? (size - view) / 2 : Math.max(0, Math.min(size - view, v)));
+    const tx = fit(target.x - this.w / 2, this.w, world.width);
+    const ty = fit(target.y - 16 - this.h / 2, this.h, world.height);
+    this.x += (tx - this.x) * k;
+    this.y += (ty - this.y) * k;
   }
 }
