@@ -32,6 +32,7 @@ export const BUILDINGS = Object.fromEntries([
   b("townhall", "Prefeitura", "Público", 4, 3, "Impostos bem cobrados e governo. Libera o painel de administração.", { cost: { stone: 28, plank: 16, brick: 12 }, coin: 90, work: 44, jobs: 1, prof: "administrador", tech: "law", max: 1, per: 25, study: 4, public: true }),
   b("clinic", "Casa de cura", "Público", 3, 3, "Produz remédios e reduz mortes.", { cost: { brick: 14, plank: 10 }, coin: 50, work: 30, jobs: 1, prof: "artesao", tech: "medicine", per: 50, health: 0.35 }),
   b("power", "Usina", "Público", 4, 4, "Queima carvão e dá 30% mais produção a toda a cidade.", { cost: { brick: 30, steel: 14, machine: 8 }, coin: 300, work: 80, jobs: 2, prof: "ferreiro", tech: "electricity", max: 1, per: 60, public: true }),
+  b("forestry", "Floresta de corte", "Campo", 4, 3, "Árvores plantadas para virar madeira.", { cost: { wood: 6 }, coin: 20, work: 10, jobs: 3, prof: "coletor", flat: true, city: true }),
   b("plotS", "Terreno pequeno", "Terreno", 9, 8, "Chão livre para erguer parede por parede.", { cost: {}, coin: 4, work: 0, lot: true, flat: true }),
   b("plotM", "Terreno médio", "Terreno", 12, 10, "Espaço para uma casa com vários cômodos.", { cost: {}, coin: 9, work: 0, lot: true, flat: true }),
   b("plotL", "Terreno grande", "Terreno", 16, 13, "Para uma mansão, uma loja ou uma fábrica.", { cost: {}, coin: 18, work: 0, lot: true, flat: true })

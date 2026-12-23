@@ -19,7 +19,7 @@ export function goTo(s, p, x, y, near = 0) {
   const c1 = Math.floor(x / TILE);
   const r1 = Math.floor((y - 4) / TILE);
   if (Math.abs(c0 - c1) <= near && Math.abs(r0 - r1) <= near) { p.path = null; return true; }
-  const key = (r0 * w.cols + c0) * 8192 + r1 * w.cols + c1 + near * 0.1;
+  const key = (r0 * w.cols + c0) * 32768 + r1 * w.cols + c1 + near * 0.1;
   let path = s.paths.get(key);
   if (path === undefined) { path = w.finder.find(c0, r0, c1, r1, near); if (s.paths.size > 4000) s.paths.clear(); s.paths.set(key, path); }
   if (!path) { p.path = null; return false; }
@@ -28,7 +28,7 @@ export function goTo(s, p, x, y, near = 0) {
 }
 
 /** Avança no caminho; devolve as horas que sobraram. */
-function walk(s, p, h) {
+export function walk(s, p, h) {
   const w = s.world;
   while (p.path && h > 0) {
     const k = p.path[p.pi];
@@ -40,7 +40,7 @@ function walk(s, p, h) {
     const dx = tx - p.x;
     const dy = ty - p.y;
     const d = Math.hypot(dx, dy);
-    const v = SPEED / tileCost(w.tiles[k]) * (p.age < 8 || p.age > 65 ? 0.75 : 1);
+    const v = (s.pace || SPEED) * (s.city && p.wants.car > s.t && w.tiles[k] === 12 ? 1.8 : 1) / tileCost(w.tiles[k]) * (p.age < 8 || p.age > 65 ? 0.75 : 1);
     const step = v * h;
     if (Math.abs(dx) > Math.abs(dy) * 0.8) p.dir = dx < 0 ? "left" : "right"; else p.dir = dy < 0 ? "up" : "down";
     p.moving = true;
@@ -77,7 +77,7 @@ export function updateAgent(s, p, h) {
   else if (mode === "social" && s.t > (p.nextTalk || 0)) { p.nextTalk = s.t + 0.6; const near = s.people.filter((q) => q !== p && !q.path && q.age >= 12 && Math.abs(q.x - p.x) < 110 && Math.abs(q.y - p.y) < 90); socialize(s, p, near); p.talk = near.length ? s.t + 0.35 : 0; } else if (mode === "play" && s.rnd() < h * 1.6) wander(s, p, s.world.center, 7);
 }
 
-function feed(s, p) {
+export function feed(s, p) {
   if (p.age >= ADULT) { eat(s, p); return; }
   const g = s.person(p.guardian);
   if (g) { const own = g.food; g.food = p.food; eat(s, g); p.food = g.food; g.food = own; }

@@ -36,7 +36,9 @@ export class Market {
   spread() { return Math.max(0.05, 0.18 + this.s.buildings.reduce((n, b) => n + (b.done ? BUILDINGS[b.type].spread || 0 : 0), 0)); }
   liquidity() { return clamp(this.cash / (this.volume * this.level * 0.5 + 1), 0.35, 1); }
   ask(id, extra = 0) { return this.price(id, extra) * (1 + this.spread()); }
-  bid(id, extra = 0) { return this.price(id, extra) * (1 - this.spread()) * this.liquidity() * (1 - this.s.gov.tax); }
+  bid(id, extra = 0) { return this.price(id, extra) * (1 - this.spread()) * this.liquidity() * (1 - this.duty()); }
+  /** Imposto embutido em cada venda ao mercado. */
+  duty() { return this.s.gov.tax; }
 
   /** Quanto o mercado ainda aceita: ninguém estoca sem fim o que não tem saída. */
   room(id) { return Math.max(0, this.target(id) * 4 + 8 - have(this.stock, id)); }
@@ -50,7 +52,7 @@ export class Market {
       const unit = Math.min(this.price(id) * 0.98, this.bid(id, lot / 2) * deal);
       if (unit * lot > this.cash) break;
       take(from, id, lot); put(this.stock, id, lot);
-      const tax = (unit * lot * this.s.gov.tax) / (1 - this.s.gov.tax);
+      const tax = (unit * lot * this.duty()) / (1 - this.duty());
       this.cash -= unit * lot;
       const t = Math.min(tax, this.cash); this.cash -= t; this.s.gov.collect(t);
       paid += unit * lot;
@@ -83,7 +85,9 @@ export class Market {
   want(id, n) { this.today[id] = (this.today[id] || 0) + n; }
 
   /** Inflação: dinheiro total diante do que se negocia. */
-  daily(money, spoil) {
+  daily(money, spoil) { this.age(spoil); this.inflate(money); }
+  /** Um dia de prateleira: guarda preços, atualiza a procura e deixa estragar o que estraga. */
+  age(spoil) {
     for (const id of ITEM_IDS) {
       this.last[id] = this.price(id);
       const past = (this.past[id] ||= []); past.push(+this.last[id].toFixed(2)); if (past.length > 32) past.shift();
@@ -91,6 +95,8 @@ export class Market {
       if (ITEMS[id].spoil) put(this.stock, id, -have(this.stock, id) * ITEMS[id].spoil * spoil);
     }
     this.today = {};
+  }
+  inflate(money) {
     this.volume += (Math.max(30, this.traded) - this.volume) * 0.08;
     this.traded = 0;
     const goal = clamp(money / (this.volume * MONEY_DAYS), 0.4, 12);

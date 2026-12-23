@@ -102,7 +102,7 @@ export function plan(s) {
   }
   for (const id of BUILDING_IDS) {
     const d = BUILDINGS[id];
-    if (!unlocked(s, id) || d.housing || d.lot) continue;
+    if (!unlocked(s, id) || d.housing || d.lot || d.city) continue;
     const line = countLine(s, id);
     const want = Math.max(next[id] || 0, Math.min(d.max || 99, d.per ? Math.max(1, Math.round(pop / d.per)) : 1));
     if (line >= want && !d.from) continue;

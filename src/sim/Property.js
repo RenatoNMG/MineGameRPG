@@ -39,7 +39,13 @@ export function lay(s, b, q) {
   if (!st.fits(b, q.type, q.c, q.r)) return null;
   return st.put(b, q.type, q.c, q.r, q.x || {});
 }
+const seen = new WeakMap();
+/** Avaliação do imóvel. Fica guardada até a planta mudar ou o dia virar. */
 export function valueOf(s, b) {
+  const key = `${b.ver}/${s.day}/${s.market.level}/${b.land}`; const hit = seen.get(b); if (hit?.key === key && !b.site) return hit.v;
+  const v = appraise(s, b); seen.set(b, { key, v }); return v;
+}
+function appraise(s, b) {
   const { st } = s.world; let v = 0;
   const base = (g) => Object.entries(g).reduce((n, [id, q]) => n + ITEMS[id].base * q, 0);
   const w = b.w || BUILDINGS[b.type].w; const h = b.h || BUILDINGS[b.type].h;

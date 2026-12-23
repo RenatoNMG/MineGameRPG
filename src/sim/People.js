@@ -195,7 +195,7 @@ export function lifeDaily(s) {
   migration(s);
 }
 
-function births(s) {
+export function births(s) {
   for (const p of s.people) {
     const q = s.person(p.partner);
     if (!q || p.id > q.id || s.people.length >= MAX_POP) continue;
@@ -231,6 +231,7 @@ function migration(s) {
 
 export function die(s, p, cause) {
   if (p.you) { s.emit("youDied", { p, cause }); return; }
+  s.estate?.(p);
   s.deaths[cause] = (s.deaths[cause] || 0) + 1;
   (s.obits ||= []).push([s.day, cause, Math.floor(p.age), Math.round(p.money), p.guardian ?? "-", p.job?.item || p.job?.b || "-"]);
   s.log(`${p.name} ${p.family} morreu ${cause}, aos ${Math.floor(p.age)} anos.`, cause === "de velhice" ? "people" : "bad");

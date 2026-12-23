@@ -18,6 +18,7 @@ export class World {
     this.tiles = map.tiles;
     this.center = map.center;
     this.ridge = map.ridge;
+    this.lots = map.lots || []; this.yards = map.yards || [];
     this.objects = [];
     this.nodes = {};
     this.grid = new Map();

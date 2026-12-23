@@ -131,6 +131,12 @@ function ground(ctx, b, d, t, season) {
     ctx.fillStyle = "#b2b7ab"; ctx.fillRect(x + w / 2 - 4, y + h / 2 - 26, 8, 26); ctx.fillStyle = "#cfeaf2"; for (let i = 0; i < 6; i++) { const k = (t * 1.4 + i / 6) % 1; ctx.fillRect(Math.round(x + w / 2 + (i % 2 ? 1 : -1) * (4 + k * 13)), Math.round(y + h / 2 - 26 + k * k * 24), 2, 3); }
     return;
   }
+  if (b.type === "forestry") {
+    ctx.fillStyle = season === 3 ? "#8f9d99" : "#4a5f38"; ctx.fillRect(x, y + 6, w, h - 6);
+    for (let i = 0; i < 12; i++) { const X = x + 14 + (i % 6) * 20; const Y = y + 44 + Math.floor(i / 6) * 40; const cut = (i * 5 + Math.floor(t / 90)) % 12 < 2; ctx.fillStyle = "#5f3d22"; ctx.fillRect(X - 2, Y - 8, 5, 8); if (cut) continue; for (let j = 0; j < 4; j++) { ctx.fillStyle = shade(season === 3 ? "#7f9a94" : "#2f5a3c", j * 0.1); ctx.fillRect(X - 9 + j * 2, Y - 14 - j * 8, 19 - j * 4, 8); } }
+    ctx.fillStyle = "#8d5f35"; for (let i = 0; i < 3; i++) ctx.fillRect(x + w - 34 + i * 3, y + h - 8 - i * 6, 28 - i * 6, 5);
+    return;
+  }
   rail(y + 10);
   if (b.type === "pasture") {
     ctx.fillStyle = season === 3 ? "#9aa9a5" : "#5a7a3e"; ctx.fillRect(x + 2, y + 10, w - 4, h - 12);

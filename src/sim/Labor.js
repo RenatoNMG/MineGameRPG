@@ -11,6 +11,7 @@ import { have, put, take } from "./bag.js";
 export const WORK_HOURS = 9;
 
 export function techMult(s, prof) {
+  if (s.city) return 1; // Na Cidade quem multiplica o trabalho são as máquinas.
   let m = s.multCache[prof];
   if (m) return m;
   m = 1;

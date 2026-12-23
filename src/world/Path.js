@@ -32,7 +32,7 @@ export class PathFinder {
     const s = r0 * cols + c0;
     g[s] = 0; from[s] = -1; mark[s] = run;
     push(h(c0, r0), s);
-    for (let guard = 0; heap.length && guard < 9000; guard++) {
+    for (let guard = 0; heap.length && guard < 24000; guard++) {
       const k = pop();
       if (closed[k] === run) continue;
       closed[k] = run;

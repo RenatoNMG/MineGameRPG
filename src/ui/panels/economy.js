@@ -30,7 +30,7 @@ export function market(g, ui) {
 export function build(g) {
   const s = g.s; const p = s.you;
   const groups = {};
-  for (const [id, d] of Object.entries(BUILDINGS)) if (!d.from || d.group === "Moradia") (groups[d.group] ||= []).push([id, d]);
+  for (const [id, d] of Object.entries(BUILDINGS)) if ((!d.from || d.group === "Moradia") && !d.city) (groups[d.group] ||= []).push([id, d]);
   return `<p class="lead-line">Escolha, marque o lugar e entregue os materiais na obra. Você pode construir com as próprias mãos ou deixar dinheiro no caixa para contratar construtores.</p>${Object.entries(groups).map(([name, list]) => `<h4>${name}</h4>${list.map(([id, d]) => {
     const open = unlocked(s, id); const pub = d.public && !s.gov.youRule;
     const why = !open ? `Exige descobrir ${TECHS.find((t) => t.id === d.tech)?.name || "algo novo"}` : pub ? "Obra pública: decisão de quem governa" : "";

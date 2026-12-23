@@ -53,6 +53,9 @@ export const RECIPES = [
   r("appliance", "Eletrodomésticos", "artesao", "factory", 1.8, { machine: 1, electronics: 1, steel: 1 }, { appliance: 2 }, { tech: "electronics" }),
   r("toolPower", "Ferramentas elétricas", "ferreiro", "factory", 1.6, { steel: 1, electronics: 1, machine: 0.5 }, { toolPower: 1 }, { tech: "electronics" }),
 
+  r("fell", "Cortar madeira", "coletor", "forestry", 1, {}, { wood: 3 }, { city: true }),
+  r("digClay", "Tirar argila", "minerador", "mine", 1, {}, { clay: 2.6 }, { city: true }),
+  r("growHerb", "Plantar ervas", "agricultor", "field", 1, {}, { herb: 1 }, { city: true, season: CROP }),
   // Só na Cidade: produtos avançados e serviços. `level` é a experiência mínima no ofício.
   r("soap", "Produtos de higiene", "artesao", "chem", 0.8, { herb: 1, clay: 0.5 }, { soap: 4 }, { city: true }),
   r("fineFurniture", "Móveis finos", "artesao", "saw", 4.5, { plank: 6, cloth: 2, copperBar: 0.5 }, { fineFurniture: 1 }, { city: true, level: 3 }),
@@ -88,7 +91,7 @@ export const GATHER = {
 };
 
 // Preço de referência dos produtos = (insumos + trabalho) / quantidade, usando a receita mais barata.
-for (let pass = 0; pass < 4; pass++) {
+for (let pass = 0; pass < 9; pass++) {
   const best = {};
   for (const x of RECIPES) {
     if (!Object.keys(x.in).length) continue;

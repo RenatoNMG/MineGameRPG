@@ -35,11 +35,12 @@ export class Society {
     this.output = {}; this.outputToday = {}; this.gdp = 0;
     this.roads = 0; this.wageAvg = 2; this.avgJoy = 55; this.hungry = 0;
     this.secondsPerHour = 7;
-    this.market = new Market(this);
+    this.market = this.makeMarket();
     this.gov = new Government(this);
     this.trade = new Trade(this);
     this.transient();
   }
+  makeMarket(saved) { return new Market(this, saved); }
   /** Um tile que se fechou só invalida os caminhos que passavam por ele. */
   blockPath(k) { for (const [key, path] of this.paths) if (path?.includes(k)) this.paths.delete(key); }
   propertyChanged() { this.countCache = null; }
@@ -226,11 +227,11 @@ export class Society {
     return { t, nextId, era, eraAt, knowledge, goal, studyRate, history, events, deaths, output, gdp, roads, wageAvg, avgJoy, hungry, youId, buildings: buildings.map(({ rooms, furn, machines, doors, ...b }) => b), people, techs: [...this.techs], market: this.market.serialize(), gov: this.gov.serialize(), trade: this.trade.serialize(), world: this.world.serialize() };
   }
   static restore(world, d, on) {
-    const s = new Society(world, { on });
+    const s = new this(world, { on });
     const { market, gov, trade, techs, world: w, ledger, ledgerToday, ...rest } = d;
     Object.assign(s, rest);
     s.techs = new Set(techs);
-    s.market = new Market(s, market); s.gov = new Government(s, gov); s.trade = new Trade(s, trade);
+    s.market = s.makeMarket(market); s.gov = new Government(s, gov); s.trade = new Trade(s, trade);
     world.restore(w);
     for (const b of s.buildings) { world.place(b); if (b.lot) world.st.rebuild(b); }
     for (const p of s.people) if (p.you) { p.hyg ??= 80; p.fun ??= 70; }
