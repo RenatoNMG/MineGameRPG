@@ -1,7 +1,8 @@
 import { NAMES, FAMILIES, TRAITS, HAIR, SKIN } from "../data/people.js";
 import { PROF_IDS, levelOf } from "../data/professions.js";
 import { ITEMS, FOODS, WANTS, TOOLS } from "../data/items.js";
-import { BUILDINGS } from "../data/buildings.js";
+import { BUILDINGS, housingOf } from "../data/buildings.js";
+import { needs, needsMood } from "./Needs.js";
 import { clamp } from "../core/util.js";
 import { YEAR_DAYS } from "./time.js";
 import { have, put, take } from "./bag.js";
@@ -21,7 +22,7 @@ export function createPerson(s, o = {}) {
     id: s.nextId++, sex, name: names.length ? pickR(s, names) : pickR(s, NAMES[sex]), family: pickR(s, FAMILIES), age: 18 + s.rnd() * 20,
     trait: pickR(s, Object.keys(TRAITS)), dream: pickR(s, PROF_IDS), prof: "coletor", xp: {}, look: { hair: pickR(s, HAIR), skin: pickR(s, SKIN), cloth: Math.floor(s.rnd() * 60), long: sex === "f" ? s.rnd() < 0.8 : s.rnd() < 0.15 },
     money: 14, inv: {}, food: 85, rest: 90, health: 100, joy: 55, sick: 0, rep: 0, rel: {}, partner: null, parents: [], home: null, job: null, owed: 0, earned: 0, income: 0, wants: {}, mode: "", path: null, bornAt: s.t,
-    x: 0, y: 0, dir: "down", ...(o.you ? { bank: { deposit: 0, loan: 0 }, ledger: [], ledgerToday: {} } : {}), ...o
+    x: 0, y: 0, dir: "down", ...(o.you ? { bank: { deposit: 0, loan: 0 }, ledger: [], ledgerToday: {}, hyg: 80, fun: 70 } : {}), ...o
   };
   if (!o.xp && p.age >= ADULT) p.xp[p.dream] = 12 + s.rnd() * 60;
   return p;
@@ -42,7 +43,8 @@ export function eat(s, p) {
 export function body(s, p, h, asleep) {
   p.food = Math.max(0, p.food - 2.2 * h * (p.age < ADULT ? 0.6 : 1));
   const housed = p.home != null;
-  p.rest = clamp(p.rest + (asleep ? (housed ? 14 : 10) : -2) * h, 0, 100);
+  p.rest = clamp(p.rest + (asleep ? p.restRate || (housed ? 14 : 10) : -2) * h, 0, 100);
+  needs(p, h, asleep);
   const winter = s.season === 3;
   const cold = winter && !p.warm && !(p.wants.clothes > s.t) && (s.hour < 7 || s.hour > 19);
   p.cold = cold;
@@ -131,7 +133,7 @@ function buyOne(s, p, id, share, use) {
 /** Aquecimento do inverno: cada casa queima lenha comprada pelos moradores. */
 export function heating(s) {
   for (const b of s.buildings) {
-    if (!b.done || !BUILDINGS[b.type].housing) continue;
+    if (!b.done || !housingOf(b)) continue;
     const folk = s.people.filter((p) => p.home === b.id);
     if (!folk.length) continue;
     let need = (s.season === 3 ? 0.7 : 0.1) + folk.length * (s.season === 3 ? 0.25 : 0.1); // Cozinhar também gasta lenha.
@@ -145,7 +147,7 @@ export function heating(s) {
 /* ---------- Alegria e laços ---------- */
 export function mood(s, p) {
   const home = s.building(p.home);
-  let j = 36 - (s.era - 1) * 5 /* cada era traz expectativas maiores */ + (p.food > 40 ? 9 : p.food < 15 ? -22 : 0) + (p.meals || 0) * 2.4 + (home ? 7 + (BUILDINGS[home.type].comfort || 0) : -6);
+  let j = 36 - (s.era - 1) * 5 /* cada era traz expectativas maiores */ + (p.food > 40 ? 9 : p.food < 15 ? -22 : 0) + (p.meals || 0) * 2.4 + (home ? 7 + (home.lot ? Math.min(18, home.comfort * 1.6) : BUILDINGS[home.type].comfort || 0) : -6) + needsMood(p);
   for (const [slot, v] of Object.entries(p.joys || {})) if (p.wants[slot] > s.t) j += v * 0.8;
   j += Math.min(12, Object.values(p.rel).filter((v) => v > 40).length * 3) + (p.partner ? 5 : 0);
   j += Math.min(9, s.count("plaza") * 6);
@@ -180,7 +182,7 @@ export function lifeDaily(s) {
     p.age += 1 / YEAR_DAYS;
     p.income = p.income * 0.75 + p.earned * 0.25; p.earned = 0;
     for (const id of FOODS) if (p.inv[id]) put(p.inv, id, -p.inv[id] * (ITEMS[id].spoil || 0) * s.spoilage() * (p.you ? 0.6 : 0.8));
-    if (!p.sick && s.rnd() < 0.012 * (TRAITS[p.trait]?.tough || 1) * (1 - care) * (p.health < 50 ? 3 : 1)) { p.sick = 60; if (p.you) s.emit("sick", { p }); }
+    if (!p.sick && s.rnd() < 0.012 * (TRAITS[p.trait]?.tough || 1) * (1 - care) * (p.health < 50 ? 3 : 1) * (p.hyg < 20 ? 2.5 : 1)) { p.sick = 60; if (p.you) s.emit("sick", { p }); }
     mood(s, p);
     const old = Math.max(0, p.age - 56 - care * 10);
     const dies = p.health <= 0 || (old > 0 && s.rnd() < (old / 30) ** 2 * 0.045);

@@ -1,6 +1,7 @@
 import { TILE } from "../core/util.js";
 import { OBJECTS } from "../data/objects.js";
-import { BUILDINGS } from "../data/buildings.js";
+import { BUILDINGS, sizeOf } from "../data/buildings.js";
+import { Structure } from "./Structure.js";
 import { T, isSolidTile } from "./tiles.js";
 import { PathFinder } from "./Path.js";
 
@@ -27,6 +28,7 @@ export class World {
     this.gone = [];
     this.nextId = 0;
     this.dirtyTiles = [];
+    this.st = new Structure(this);
     for (let k = 0; k < this.solid.length; k++) this.solid[k] = isSolidTile(this.tiles[k]) ? 1 : 0;
     for (const o of map.objects) this.add(o.type, o.x, o.y, o);
     this.finder = new PathFinder(this);
@@ -38,6 +40,13 @@ export class World {
     this.tiles[k] = t;
     this.changed[k] = t;
     this.dirtyTiles.push([c, r]);
+  }
+
+  /** Um tile é intransponível por terreno, objeto, parede ou móvel. Único lugar que decide isso. */
+  fix(k) {
+    const v = isSolidTile(this.tiles[k]) || this.grid.get(k)?.length || this.st.blocks(k) ? 1 : 0;
+    if (v && !this.solid[k]) this.closed?.(k);
+    this.solid[k] = v;
   }
 
   /* ---------- Objetos ---------- */
@@ -57,7 +66,7 @@ export class World {
       const list = this.grid.get(k);
       const i = list ? list.indexOf(o) : -1;
       if (i >= 0) list.splice(i, 1);
-      this.solid[k] = isSolidTile(this.tiles[k]) || list?.length ? 1 : 0;
+      this.fix(k);
     }
     o.cells = [];
     const i = this.objects.indexOf(o);
@@ -78,9 +87,9 @@ export class World {
   index(o) {
     const b = this.box(o);
     o.cells = b ? this.cells(b) : [];
-    for (const k of o.cells) { if (!this.grid.has(k)) this.grid.set(k, []); this.grid.get(k).push(o); this.solid[k] = 1; }
+    for (const k of o.cells) { if (!this.grid.has(k)) this.grid.set(k, []); this.grid.get(k).push(o); this.fix(k); }
   }
-  reindex(o) { for (const k of o.cells) { const l = this.grid.get(k); l.splice(l.indexOf(o), 1); this.solid[k] = isSolidTile(this.tiles[k]) || l.length ? 1 : 0; } this.index(o); }
+  reindex(o) { for (const k of o.cells) { const l = this.grid.get(k); l.splice(l.indexOf(o), 1); this.fix(k); } this.index(o); }
 
   cells(b) {
     const list = [];
@@ -120,8 +129,8 @@ export class World {
   }
 
   /* ---------- Construções ---------- */
-  canPlace(type, c, r) {
-    const d = BUILDINGS[type];
+  canPlace(type, c, r, size = null) {
+    const d = size ? { ...BUILDINGS[type], ...size } : BUILDINGS[type];
     if (c < 3 || r < 3 || c + d.w > this.cols - 3 || r + d.h > this.rows - 3) return false;
     for (let y = r - 1; y <= r + d.h; y++) for (let x = c - 1; x <= c + d.w; x++) {
       const k = y * this.cols + x;
@@ -138,16 +147,18 @@ export class World {
   }
 
   place(b) {
-    const d = BUILDINGS[b.type];
+    const d = { ...BUILDINGS[b.type], ...sizeOf(b) };
     for (let y = b.r; y < b.r + d.h; y++) for (let x = b.c; x < b.c + d.w; x++) this.taken[y * this.cols + x] = 1;
     const area = { x: b.c * TILE - 4, y: b.r * TILE, w: d.w * TILE + 8, h: d.h * TILE + 10 };
     for (const o of [...this.objects]) if (o.def.item && o.x > area.x && o.x < area.x + area.w && o.y - 6 > area.y && o.y - 6 < area.y + area.h) { this.remove(o); this.gone.push({ o, at: -1 }); }
+    if (b.lot) return null; // Imóvel feito de peças: as paredes é que ocupam o lugar.
     const obj = this.add("building", (b.c + d.w / 2) * TILE, d.flat ? b.r * TILE + 8 : (b.r + d.h) * TILE - 4, { b });
     return obj;
   }
   objectOf(b) { return this.objects.find((o) => o.b === b); }
   unplace(b) {
-    const d = BUILDINGS[b.type];
+    const d = sizeOf(b);
+    if (b.lot) this.st.clear(b);
     for (let y = b.r; y < b.r + d.h; y++) for (let x = b.c; x < b.c + d.w; x++) this.taken[y * this.cols + x] = 0;
     const o = this.objectOf(b);
     if (o) this.remove(o);
@@ -182,7 +193,7 @@ export class World {
   blocked(x, y, hw = 9, hh = 6) {
     const b = { x: x - hw, y: y - hh, w: hw * 2, h: hh * 2 };
     if (b.x < 0 || b.y < 0 || b.x + b.w > this.width || b.y + b.h > this.height) return true;
-    return this.cells(b).some((k) => isSolidTile(this.tiles[k])) || !!this.hitsObject(b);
+    return this.cells(b).some((k) => isSolidTile(this.tiles[k]) || this.st.blocks(k)) || !!this.hitsObject(b);
   }
   /** Move eixo por eixo em passos curtos, para deslizar em paredes sem atravessá-las. */
   move(body, dx, dy) {
@@ -215,9 +226,10 @@ export class World {
   }
   fadeTraffic() { for (let i = 0; i < this.traffic.length; i++) this.traffic[i] *= 0.86; }
 
-  serialize() { return { changed: this.changed, gone: this.gone.map(({ o, at }) => [o.id, Math.round(at)]) }; }
+  serialize() { return { changed: this.changed, gone: this.gone.map(({ o, at }) => [o.id, Math.round(at)]), st: this.st.serialize() }; }
   restore(s) {
     for (const [k, t] of Object.entries(s.changed)) { this.tiles[k] = t; this.changed[k] = t; }
+    this.st.restore(s.st);
     const byId = new Map(this.objects.map((o) => [o.id, o]));
     for (const [id, at] of s.gone) { const o = byId.get(id); if (o) { this.remove(o); this.gone.push({ o, at }); } }
   }

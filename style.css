@@ -103,6 +103,15 @@ form { display: flex; flex-wrap: wrap; gap: 18px; align-items: end; margin-botto
 .heirs { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; } .heirs button { display: grid; justify-items: center; gap: 4px; width: 180px; padding: 14px; } .heirs .face { width: 64px; height: 90px; margin: 0; } .heirs span { font-size: 13px; color: var(--soft); }
 #fade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 30; } #fade.on { opacity: 1; }
 
+/* Modo obra */
+.tools { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); width: min(980px, 97cqw); background: #14120ff0; border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: 4px; padding: 7px 9px; pointer-events: auto; }
+.designing .toolbar, .designing .pad-hints, .designing .prompt, .designing .tracker { display: none; } .designing #toasts { bottom: 172px; }
+.tool-tabs { display: flex; gap: 3px; overflow-x: auto; } .tool-tabs button { flex: none; padding: 4px 9px; font-size: 13px; } .tool-tabs .primary { margin-left: auto; }
+.tool-list { position: relative; display: flex; gap: 4px; overflow-x: auto; margin: 6px 0; padding-bottom: 4px; } .tool-list button { flex: none; width: 88px; height: 78px; padding: 4px; display: grid; grid-template-rows: 1fr auto; justify-items: center; align-items: center; gap: 2px; font-size: 11px; line-height: 1.1; } .tool-list i { width: 36px; height: 30px; border: 1px solid #0008; }
+img.furn { width: auto; height: auto; max-width: 62px; max-height: 46px; margin: 0; } .dialog header img.furn { width: 54px; height: 54px; max-height: none; object-fit: contain; }
+.tool-info { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; font-size: 13px; } .tool-info .needs-list { margin: 0; } .tool-info .keys { margin-left: auto; color: var(--soft); } .tool-info kbd { margin: 0 4px 0 8px; }
+.rooms { list-style: none; padding: 0; margin: 6px 0; font-size: 14px; } .rooms li { display: grid; grid-template-columns: 1fr 60px 100px; padding: 3px 0; border-bottom: 1px solid var(--faint); } .rooms b { font-weight: 400; } .rooms span { color: var(--soft); }
+
 /* Toque e telas menores */
 .touch { display: none; } .touching .touch { display: block; } .touching .prompt kbd, .touching .controls { display: none; }
 .stick { position: absolute; left: 22px; bottom: 84px; width: 124px; height: 124px; border-radius: 50%; background: #14120f80; border: 2px solid #ffffff30; touch-action: none; display: grid; place-items: center; } .stick i { width: 50px; height: 50px; border-radius: 50%; background: #efe8d8b0; }

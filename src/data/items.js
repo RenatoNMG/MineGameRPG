@@ -31,6 +31,8 @@ export const ITEMS = Object.fromEntries([
   item("milk", "Leite", "food", "Quase um terço de ração.", { base: 1.8, food: 0.3, spoil: 0.2 }),
   item("meal", "Refeição assada", "food", "Uma ração completa.", { food: 1, spoil: 0.1 }),
   item("bread", "Pão", "food", "Meia ração, barata e confiável.", { food: 0.5, spoil: 0.05 }),
+  item("snack", "Lanche", "food", "Rápido, barato e saboroso.", { food: 0.8, spoil: 0.25 }),
+  item("dish", "Prato do chef", "food", "Alta cozinha.", { food: 1.2, spoil: 0.4 }),
   item("canned", "Conservas", "food", "Comida que quase não estraga.", { food: 0.65, spoil: 0 }),
 
   item("plank", "Tábuas", "material", "Construção e móveis."),
@@ -41,6 +43,8 @@ export const ITEMS = Object.fromEntries([
   item("steel", "Aço", "material", "O esqueleto da indústria."),
   item("concrete", "Concreto", "material", "Ergue prédios."),
   item("machine", "Peças de máquina", "material", "Fábricas, usinas e aparelhos."),
+  item("chip", "Microchips", "material", "Cristal de Eldor em escala invisível."),
+  item("engine", "Motores", "material", "O coração de todo veículo."),
   item("electronics", "Eletrônicos", "material", "Cristal, cobre e engenho."),
 
   item("toolStone", "Ferramentas de pedra", "tool", "Produz 25% mais que mãos nuas. Corta árvores e quebra pedra.", { tool: 1.25, uses: 90 }),
@@ -56,6 +60,11 @@ export const ITEMS = Object.fromEntries([
   item("medicine", "Remédios", "good", "Curam doentes.", { heal: 40 }),
   item("book", "Livros", "good", "Quem lê aprende mais depressa.", { want: { slot: "book", days: 50, joy: 7 } }),
   item("jewel", "Joias", "good", "Luxo de quem prosperou.", { want: { slot: "jewel", days: 90, joy: 8, rich: true } }),
+  item("soap", "Produtos de higiene", "good", "Sabão, pasta e perfume.", { want: { slot: "soap", days: 7, joy: 3 } }),
+  item("fineFurniture", "Móveis finos", "good", "Madeira nobre, estofado e acabamento."),
+  item("suit", "Roupas de grife", "good", "Alfaiataria para quem quer ser notado.", { want: { slot: "clothes", days: 34, joy: 20, rich: true } }),
+  item("car", "Veículo", "good", "Dobra a velocidade nas ruas.", { want: { slot: "car", days: 160, joy: 16, rich: true } }),
+  item("equip", "Equipamentos industriais", "good", "Mantêm as máquinas das fábricas de pé."),
   item("appliance", "Eletrodomésticos", "good", "O conforto moderno.", { want: { slot: "appliance", days: 80, joy: 12 } })
 ].map((i) => [i.id, i]));
 

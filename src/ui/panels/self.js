@@ -8,7 +8,7 @@ import { bestTool, techMult } from "../../sim/Labor.js";
 import { icon, face, btn, meter, needs, stat, num, qty, esc } from "../html.js";
 
 /* PAINÉIS DO PERSONAGEM — quem você é, o que carrega, o que sabe fazer. */
-const SLOTS = { clothes: "Roupa", pottery: "Cerâmica", furniture: "Móveis", book: "Livro", jewel: "Joia", appliance: "Eletrodoméstico" };
+const SLOTS = { clothes: "Roupa", pottery: "Cerâmica", furniture: "Móveis", book: "Livro", jewel: "Joia", appliance: "Eletrodoméstico", soap: "Higiene", car: "Veículo" };
 
 export function you(g) {
   const s = g.s; const p = s.you;
@@ -17,8 +17,8 @@ export function you(g) {
   const tool = bestTool(p);
   const friends = Object.entries(p.rel).filter(([, v]) => v > 15).sort((a, b) => b[1] - a[1]).slice(0, 6);
   return `<div class="two"><div class="who">${face(p, s.era)}<h2>${esc(p.name)}</h2><p>${Math.floor(p.age)} anos · ${TRAITS[p.trait].name.toLowerCase()}: ${TRAITS[p.trait].desc}</p>
-    <dl class="bars-list"><dt>Saúde</dt><dd>${meter(p.health / 100, "hp")}${num(p.health)}</dd><dt>Comida</dt><dd>${meter(p.food / 100, "food")}${num(p.food)}</dd><dt>Energia</dt><dd>${meter(p.rest / 100, "rest")}${num(p.rest)}</dd><dt>Alegria</dt><dd>${meter(p.joy / 100, "joy")}${num(p.joy)}</dd></dl>
-    <p class="hint">Alegria aumenta sua produção. Comida variada, casa, amigos e bens elevam a alegria.</p>
+    <dl class="bars-list"><dt>Saúde</dt><dd>${meter(p.health / 100, "hp")}${num(p.health)}</dd><dt>Comida</dt><dd>${meter(p.food / 100, "food")}${num(p.food)}</dd><dt>Energia</dt><dd>${meter(p.rest / 100, "rest")}${num(p.rest)}</dd><dt>Higiene</dt><dd>${meter(p.hyg / 100, "rest")}${num(p.hyg)}</dd><dt>Diversão</dt><dd>${meter(p.fun / 100, "love")}${num(p.fun)}</dd><dt>Alegria</dt><dd>${meter(p.joy / 100, "joy")}${num(p.joy)}</dd></dl>
+    <p class="hint">Alegria aumenta sua produção. Comida variada, casa, higiene, diversão, amigos e bens elevam a alegria.</p>
     <div class="row">${btn("Comer", "eat")}${btn("Estudar 2 horas", "study")}</div></div>
     <div><div class="stats">${stat("Dinheiro", g.coins(p.money))}${stat("Patrimônio", g.coins(s.wealthOf(p)))}${stat("Prestígio", num(p.rep), "decide as eleições")}</div>
     <h3>Vida</h3><dl class="facts"><dt>Casa</dt><dd>${home ? BUILDINGS[home.type].name : "Sem teto: dorme junto à fogueira"}</dd><dt>Família</dt><dd>${mate ? `${esc(mate.name)}${kids.length ? ` e ${kids.map((k) => esc(k.name)).join(", ")}` : ""}` : kids.length ? kids.map((k) => esc(k.name)).join(", ") : "Ainda não formou"}</dd><dt>Ferramenta</dt><dd>${tool ? `${ITEMS[tool].name} (${num(ITEMS[tool].tool, 2)}× a produção, ${num(have(p.inv, tool) * 100)}% de uso restante)` : "Mãos nuas"}</dd>
@@ -32,14 +32,14 @@ export function bag(g, ui) {
   if (!ids.includes(ui.item)) ui.item = ids[0] || null;
   const it = ITEMS[ui.item];
   const groups = Object.entries(CATEGORIES).map(([cat, name]) => { const list = ids.filter((id) => ITEMS[id].cat === cat); return list.length ? `<h4>${name}</h4><div class="grid">${list.map((id) => `<button class="slot${id === ui.item ? " on" : ""}" data-do="pick" data-id="${id}" aria-label="${ITEMS[id].name}" title="${ITEMS[id].name}">${icon(id)}<em>${qty(p.inv[id])}</em></button>`).join("")}</div>` : ""; }).join("");
-  const uses = it ? RECIPES.filter((r) => r.in[ui.item] && (!r.tech || s.techs.has(r.tech))).map((r) => r.name) : [];
+  const uses = it ? RECIPES.filter((r) => r.in[ui.item] && s.knows(r)).map((r) => r.name) : [];
   return `<div class="two wide-left"><div><p class="purse">${g.coins(p.money)} · carga ${num(load)} de ${num(cap)} ${meter(load / cap)}</p>${groups || '<p class="none">Sua mochila está vazia. Pegue galhos e pedras no chão para começar.</p>'}</div>
     <aside class="card">${it ? `${icon(ui.item, "big")}<h3>${it.name}</h3><p>${it.desc}</p><p class="hint">Vale cerca de ${g.coins(s.market.price(ui.item))} cada no mercado${it.spoil > 0.02 ? ". Estraga com os dias" : ""}.${uses.length ? ` Serve para: ${uses.slice(0, 4).join(", ").toLowerCase()}.` : ""}</p><div class="row">${it.food || it.heal || it.want ? btn(it.food ? "Comer" : it.heal ? "Tomar" : "Usar", "use", { id: ui.item }, { cls: "primary" }) : ""}${btn("Largar 1", "drop", { id: ui.item })}</div>` : ""}</aside></div>`;
 }
 
 export function craft(g) {
   const s = g.s; const p = s.you;
-  const list = RECIPES.filter((r) => (!r.tech || s.techs.has(r.tech)) && Object.keys(r.in).length);
+  const list = RECIPES.filter((r) => s.knows(r) && Object.keys(r.in).length);
   const rows = list.map((r) => {
     const no = g.act.craftBlock(r); const out = Object.entries(r.out)[0];
     const max = Math.min(10, ...Object.entries(r.in).map(([id, q]) => Math.floor(have(p.inv, id) / q + 0.001)));

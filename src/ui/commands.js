@@ -1,5 +1,7 @@
 import { take } from "../sim/bag.js";
 import { recipeById } from "../data/recipes.js";
+import { Builder } from "../play/Builder.js";
+import { HOME_USES } from "../play/furnishing.js";
 
 /* COMANDOS — cada botão com data-do="x" chama a função x. Devolver texto mostra o motivo da recusa. */
 const b = (g, d) => g.s.building(+d.b);
@@ -11,6 +13,13 @@ export const COMMANDS = {
   sleep: (g, d, ui) => { const e = g.act.sleep(); if (!e) ui.closePanels(); return e; },
   sell: (g, d) => g.act.sell(d.id, +d.n), buy: (g, d) => g.act.buy(d.id, +d.n),
   craft: (g, d) => g.act.craft(recipeById[d.id], +d.n),
+  design: (g, d) => { const x = b(g, d); if (x.owner !== g.s.youId) return "Este imóvel não é seu."; new Builder(g, x); },
+  "tool-tab": (g, d) => { g.builder?.setTab(d.id); }, "tool-pick": (g, d) => { g.builder?.choose(d.id); }, "tool-close": (g) => { g.builder?.close(); },
+  furn: (g, d, ui) => {
+    const o = g.s.world.st.furn.get(+d.o); if (!o) return "Este móvel não está mais aqui."; const lot = g.s.building(o.b);
+    if (d.use === "keep") return HOME_USES.store(g, lot, d.id, 1e9); if (d.use === "take") return HOME_USES.store(g, lot, d.id, -1e9); if (d.use === "snack") return HOME_USES.snack(g, lot);
+    const e = HOME_USES[d.use](g, o); if (!e && !["dress", "dine"].includes(d.use)) ui.closePanels(); return e;
+  },
   place: (g, d) => { g.setBuild(d.id); },
   manage: (g, d, ui) => { ui.closePanels(); ui.building(g.s.building(+d.id)); },
   person: (g, d, ui) => { ui.closePanels(); ui.person(g.s.person(+d.id), false); },

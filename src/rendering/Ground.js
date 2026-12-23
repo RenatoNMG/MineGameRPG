@@ -1,6 +1,8 @@
 import { hash2 } from "../core/util.js";
 import { T } from "../world/tiles.js";
 import { brush } from "./paint.js";
+import { paintFloor } from "./Structures.js";
+import { sizeOf } from "../data/buildings.js";
 
 /* CHÃO — pintado uma vez por estação, em 16 px por tile; trilhas e estradas novas repintam só o que mudou. */
 const S = 16;
@@ -27,6 +29,8 @@ export function paintTile(ctx, world, col, r, season) {
     const p = brush(ctx, col * S, r * S);
     const t = world.tile(col, r);
     const h = (k) => hash2(col, r, k);
+    const floor = world.st.floor[r * world.cols + col];
+    if (floor) { paintFloor(p, floor, h); return; }
     const n = { u: world.tile(col, r - 1), d: world.tile(col, r + 1), l: world.tile(col - 1, r), r: world.tile(col + 1, r) };
     if (isGrass(t)) {
       const [g, l, d] = GRASS[t];
@@ -84,6 +88,6 @@ export function paintMinimap(world, buildings, defs) {
   const x = c.getContext("2d");
   for (let r = 0; r < world.rows; r++) for (let q = 0; q < world.cols; q++) { x.fillStyle = MAP[world.tile(q, r)]; x.fillRect(q, r, 1, 1); }
   for (const o of world.objects) if (NODES[o.type]) { x.fillStyle = NODES[o.type]; x.fillRect(Math.floor(o.x / 32), Math.floor((o.y - 6) / 32), 1, 1); }
-  for (const b of buildings) { const d = defs[b.type]; x.fillStyle = b.done ? GROUPS[d.group] : "#8a8a80"; x.fillRect(b.c, b.r, d.w, d.h); }
+  for (const b of buildings) { const d = defs[b.type]; const z = sizeOf(b); if (b.lot) { x.fillStyle = b.area ? GROUPS[d.group] || "#c9b48a" : "#8b8a5a"; if (!b.area) { x.globalAlpha = 0.45; x.fillRect(b.c, b.r, z.w, z.h); x.globalAlpha = 1; } else for (let r = 0; r < z.h; r++) for (let q = 0; q < z.w; q++) { const k = world.st.key(b.c + q, b.r + r); if (world.st.wall[k] || world.st.room[k]) x.fillRect(b.c + q, b.r + r, 1, 1); } continue; } x.fillStyle = b.done ? GROUPS[d.group] : "#8a8a80"; x.fillRect(b.c, b.r, z.w, z.h); }
   return c;
 }

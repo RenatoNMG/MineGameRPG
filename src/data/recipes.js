@@ -51,8 +51,28 @@ export const RECIPES = [
   r("concrete", "Concreto", "construtor", "factory", 0.8, { stone: 3, clay: 1, coal: 0.5 }, { concrete: 4 }, { tech: "concrete" }),
   r("electronics", "Eletrônicos", "artesao", "lab", 1.5, { copperBar: 1, crystal: 0.5, machine: 0.5 }, { electronics: 2 }, { tech: "electronics" }),
   r("appliance", "Eletrodomésticos", "artesao", "factory", 1.8, { machine: 1, electronics: 1, steel: 1 }, { appliance: 2 }, { tech: "electronics" }),
-  r("toolPower", "Ferramentas elétricas", "ferreiro", "factory", 1.6, { steel: 1, electronics: 1, machine: 0.5 }, { toolPower: 1 }, { tech: "electronics" })
+  r("toolPower", "Ferramentas elétricas", "ferreiro", "factory", 1.6, { steel: 1, electronics: 1, machine: 0.5 }, { toolPower: 1 }, { tech: "electronics" }),
+
+  // Só na Cidade: produtos avançados e serviços. `level` é a experiência mínima no ofício.
+  r("soap", "Produtos de higiene", "artesao", "chem", 0.8, { herb: 1, clay: 0.5 }, { soap: 4 }, { city: true }),
+  r("fineFurniture", "Móveis finos", "artesao", "saw", 4.5, { plank: 6, cloth: 2, copperBar: 0.5 }, { fineFurniture: 1 }, { city: true, level: 3 }),
+  r("suit", "Roupas de grife", "artesao", "sewing", 4, { cloth: 4, wool: 1 }, { suit: 1 }, { city: true, level: 4 }),
+  r("engine", "Motores", "ferreiro", "press", 4, { steel: 4, machine: 3, copperBar: 1 }, { engine: 1 }, { city: true, level: 4 }),
+  r("chip", "Microchips", "artesao", "electro", 3.5, { crystal: 1, copperBar: 0.5, electronics: 0.5 }, { chip: 2 }, { city: true, tech: "telecom", level: 5 }),
+  r("equip", "Equipamentos industriais", "ferreiro", "press", 5, { machine: 4, steel: 3, electronics: 1 }, { equip: 1 }, { city: true, level: 3 }),
+  r("car", "Montar veículo", "ferreiro", "assembly", 12, { engine: 1, steel: 6, electronics: 2, cloth: 2 }, { car: 1 }, { city: true, level: 4 }),
+  r("snack", "Preparar lanches", "coletor", "range", 0.5, { bread: 1.5, meat: 0.6, vegetable: 1 }, { snack: 3 }, { city: true }),
+  r("dish", "Cozinhar pratos", "coletor", "range", 0.9, { meat: 1, vegetable: 1.5, egg: 0.6, milk: 0.6 }, { dish: 2 }, { city: true, level: 2 })
 ];
+/** Na Cidade, o que se produz depende da máquina, não do tipo do prédio. */
+export const MACHINES = {
+  toolStone: ["bench"], clothes: ["bench", "sewing"], pottery: ["kiln", "bench"], brick: ["kiln"], plank: ["bench", "saw"], furniture: ["bench", "saw"], fineFurniture: ["saw"],
+  clothFiber: ["loom"], clothWool: ["loom"], massCloth: ["loom"], garment: ["sewing"], massGarment: ["robot"], suit: ["sewing"], bread: ["oven"], roastMeat: ["oven"], canned: ["cannery"],
+  copperBar: ["forge", "furnace"], ironBar: ["forge", "furnace"], steel: ["furnace"], toolCopper: ["forge"], toolIron: ["forge"], jewel: ["forge"], toolSteel: ["press"], machine: ["press"], engine: ["press"], equip: ["press"], toolPower: ["press"],
+  concrete: ["mixer"], book: ["printer"], medicine: ["chem"], soap: ["chem"], electronics: ["electro"], chip: ["electro"], appliance: ["assembly", "robot"], car: ["assembly"], snack: ["range"], dish: ["range"]
+};
+/** Três degraus de complexidade: quanto capital, insumo e conhecimento cada produto pede. */
+export const TIER = { car: 3, engine: 3, chip: 3, equip: 3, electronics: 3, appliance: 2, fineFurniture: 2, suit: 2, garment: 2, steel: 2, machine: 2, toolPower: 3, toolSteel: 2, medicine: 2, jewel: 2, concrete: 2, massGarment: 2 };
 export const recipeById = Object.fromEntries(RECIPES.map((x) => [x.id, x]));
 
 /** Coleta na natureza: rendimento por hora, sem ferramenta. `tool` = impossível de mãos nuas. */

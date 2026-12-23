@@ -1,6 +1,10 @@
 import { TILE, clamp, hash2 } from "../core/util.js";
 import { T } from "../world/tiles.js";
-import { BUILDINGS } from "../data/buildings.js";
+import { BUILDINGS, sizeOf } from "../data/buildings.js";
+import { FURNITURE } from "../data/furniture.js";
+import { collectLot, openness } from "./Structures.js";
+import { furnSprite } from "./Furniture.js";
+import { lotAt } from "../play/furnishing.js";
 import { FASHION } from "../data/people.js";
 import { eraOf } from "../data/eras.js";
 import { GATHER, recipeById } from "../data/recipes.js";
@@ -15,7 +19,7 @@ const cart = () => cached("cart", () => sprite(26, 17, (p) => { p(2, 5, 15, 7, "
 
 export function lookOf(p, era) {
   const set = FASHION[era - 1];
-  const shirt = p.you ? "#4b6e9c" : set[p.look.cloth % set.length];
+  const own = p.look.outfit; const shirt = p.you && !(own < set.length) ? "#4b6e9c" : set[(own ?? p.look.cloth) % set.length];
   const hat = p.age < 14 ? null : { agricultor: "#d8b45c", minerador: era > 4 ? "#e8b830" : null, construtor: era > 4 ? "#e07a30" : null, comerciante: era > 2 && era < 6 ? "#5a3a5e" : null }[p.prof];
   return { hair: p.age > 60 ? "#c9c6be" : p.look.hair, skin: p.look.skin, shirt, trim: p.you ? "#d6b56f" : "#c9b48a", pants: era > 4 ? "#2f3440" : "#4a3a30", boots: "#4a362a", longHair: p.look.long, beard: p.sex === "m" && p.age > 45 && p.look.cloth % 2 === 0, hat };
 }
@@ -61,6 +65,7 @@ export class Renderer {
     const { ctx, canvas } = this;
     const { camera: cam, s, clock: t } = game;
     const { world } = s;
+    this.world = world;
     const you = s.you;
     this.sync(s);
     cam.w = canvas.width; cam.h = canvas.height;
@@ -84,9 +89,11 @@ export class Renderer {
     const list = [];
     for (const { o, at } of world.gone) if (at > 0 && o.type === "tree" && seen(o) && !world.taken[Math.floor((o.y - 6) / TILE) * world.cols + Math.floor(o.x / TILE)]) list.push([o.y - 6, () => stamp(ctx, stump(), o.x, o.y)]);
     for (const o of world.objects) if (seen(o)) list.push([o.b && BUILDINGS[o.b.type].flat ? o.y - 60 : o.type === "shoal" ? -1 : o.y, () => this.object(o, game, t)]);
+    this.lots(game, list, v);
     for (const p of s.people) {
       if (!seen(p) || p === you) continue;
-      if (p.asleep && p.home != null) continue; // Dormindo dentro de casa.
+      const k = world.st.key(Math.floor(p.x / TILE), Math.floor((p.y - 2) / TILE));
+      if (world.st.room[k]) { if (!this.openAt(k)) continue; } else if (p.asleep && p.home != null && !p.pose) continue; // Dormindo dentro de casa.
       list.push([p.y, () => this.person(p, game, t)]);
     }
     if (you) list.push([you.y, () => this.you(game, t)]);
@@ -94,12 +101,44 @@ export class Renderer {
     list.sort((a, b) => a[0] - b[0]).forEach(([, f]) => f());
 
     if (game.buildType) this.preview(game);
+    if (game.builder) this.blueprint(game);
     this.smoke(s, t, seen);
     for (const q of game.particles) { ctx.globalAlpha = clamp(q.life / q.max, 0, 1); ctx.fillStyle = q.color; ctx.fillRect(Math.round(q.x), Math.round(q.y), q.size, q.size); }
     ctx.globalAlpha = 1;
     this.lighting(game, ox, oy, t);
     this.weather(s, t);
     this.labels(game, t);
+  }
+
+  /** Imóveis de peças: o que o jogador ocupa (ou edita) fica sem telhado. */
+  lots(game, list, v) {
+    const { s } = game; const { st } = s.world; const { you } = s; const now = game.clock; const dt = Math.min(0.1, now - (this.lotClock ?? now)); this.lotClock = now;
+    const here = you && lotAt(s, you.x, you.y); const k = you && st.key(Math.floor(you.x / TILE), Math.floor((you.y - 2) / TILE));
+    const within = game.builder?.b || (here && (st.room[k] || (st.wall[k] && st.cut[k] === 1)) ? here : null);
+    const busyTiles = new Set(); for (const p of s.people) if (p.x > v.x0 && p.x < v.x1 && p.y > v.y0 && p.y < v.y1) busyTiles.add(st.key(Math.floor(p.x / TILE), Math.floor((p.y - 2) / TILE)));
+    this.openLots = [];
+    for (const b of s.buildings) {
+      if (!b.lot) continue; const z = sizeOf(b);
+      if ((b.c + z.w) * TILE < v.x0 || b.c * TILE > v.x1 || (b.r + z.h) * TILE < v.y0 || b.r * TILE - 60 > v.y1) continue;
+      const open = openness(this, b, b === within, dt); if (open > 0.5) this.openLots.push(b);
+      if (!b.area && !s.city) list.push([b.r * TILE - 50, () => this.stakes(b, z)]);
+      collectLot(this.ctx, s, b, list, { open, snow: s.season === 3, night: s.night, busyTiles, ...(s.signOf?.(b) || {}) });
+    }
+  }
+  openAt(k) { const c = k % this.world.cols; const r = Math.floor(k / this.world.cols); return this.openLots.some((b) => { const z = sizeOf(b); return c >= b.c && r >= b.r && c < b.c + z.w && r < b.r + z.h; }); }
+  stakes(b, z) { const { ctx } = this; const x = b.c * TILE; const y = b.r * TILE; const w = z.w * TILE; const h = z.h * TILE; ctx.strokeStyle = "#e6dcc066"; ctx.lineWidth = 2; ctx.setLineDash([6, 6]); ctx.strokeRect(x + 2, y + 2, w - 4, h - 4); ctx.setLineDash([]); ctx.fillStyle = "#8d5f35"; for (const [a, d] of [[0, 0], [w - 6, 0], [0, h - 6], [w - 6, h - 6]]) ctx.fillRect(x + a, y + d - 8, 6, 14); }
+  /** Modo obra: grade, cursor e prévia da peça. */
+  blueprint(game) {
+    const { ctx } = this; const { builder } = game; const { b } = builder; const z = sizeOf(b); const x = b.c * TILE; const y = b.r * TILE;
+    ctx.strokeStyle = "rgba(255,255,255,.16)"; ctx.lineWidth = 1; ctx.beginPath();
+    for (let i = 0; i <= z.w; i++) { ctx.moveTo(x + i * TILE + 0.5, y); ctx.lineTo(x + i * TILE + 0.5, y + z.h * TILE); }
+    for (let i = 0; i <= z.h; i++) { ctx.moveTo(x, y + i * TILE + 0.5); ctx.lineTo(x + z.w * TILE, y + i * TILE + 0.5); }
+    ctx.stroke(); ctx.strokeStyle = "#efe8d8"; ctx.lineWidth = 2; ctx.strokeRect(x, y, z.w * TILE, z.h * TILE);
+    const g = builder.ghost(); if (!g) return;
+    const good = g.ok && !g.bad;
+    ctx.fillStyle = good ? "rgba(140,220,120,.35)" : "rgba(220,90,70,.4)"; ctx.fillRect(g.c * TILE, g.r * TILE, g.w * TILE, g.h * TILE);
+    if (g.type) stamp(ctx, furnSprite(g.type), (g.c + g.w / 2) * TILE, (g.r + g.h) * TILE - 3, { alpha: 0.75, flip: g.flip });
+    ctx.strokeStyle = good ? "#b8f09c" : "#ff9a86"; ctx.strokeRect(g.c * TILE + 1, g.r * TILE + 1, g.w * TILE - 2, g.h * TILE - 2);
   }
 
   shadow(x, y, r) { const { ctx } = this; ctx.fillStyle = "rgba(8,12,10,.28)"; ctx.beginPath(); ctx.ellipse(Math.round(x), Math.round(y), r, r * 0.38, 0, 0, 7); ctx.fill(); }
@@ -137,6 +176,7 @@ export class Renderer {
     const { s } = game;
     const L = lookOf(p, s.era);
     const child = p.age < 14 ? 1.1 + (p.age / 14) * 0.8 : PX;
+    if (p.pose) { this.posed(p, L, child); return; }
     if (p.age < 2 && p.guardian && !p.asleep) { const g = s.person(p.guardian); if (g && Math.abs(g.x - p.x) < 40) return; }
     this.shadow(p.x, p.y, child * 5);
     const spr = human(Object.values(L).join(), L, p.dir, p.moving ? Math.floor(p.id + t * 7) : 0);
@@ -145,6 +185,12 @@ export class Renderer {
     stamp(ctx, spr, p.x, p.y - (busy ? Math.abs(Math.sin(t * 5 + p.id)) * 2 : 0), { flip: p.dir === "left", scale: child });
     if (busy) this.swing(p, this.workIcon(s, p), t + p.id);
     if (p.mode === "market" && p.path && p.job?.item) ctx.drawImage(itemIcon(p.job.item), Math.round(p.x - 8), Math.round(p.y - 62), 16, 16);
+  }
+  /** Usando um móvel: deitado, só a cabeça no travesseiro; sentado, o corpo sem as pernas. */
+  posed(p, L, k) {
+    const { ctx } = this; const spr = human(Object.values(L).join(), L, "down", 0); const [kind, x, y] = p.pose;
+    const cut = kind === "lie" ? 12 : 19;
+    ctx.drawImage(spr, 0, 0, spr.width, cut, Math.round(x - (spr.width * k) / 2), Math.round(y), Math.round(spr.width * k), Math.round(cut * k));
   }
   workIcon(s, p) {
     if (p.job.item) return p.job.item;
@@ -249,6 +295,8 @@ export class Renderer {
     const flick = 1 + Math.sin(t * 11) * 0.025 + Math.sin(t * 17) * 0.02;
     if (s.you) hole(s.you.x, s.you.y - 14, 130, 0.9);
     const lamp = electric ? "#dff0ff" : "#ffc36a";
+    for (const b of this.openLots || []) for (const o of b.furn) { const d = FURNITURE[o.type]; if (d.light) hole((o.c + 0.5) * TILE, (o.r + 0.5) * TILE, d.light, 0.9, "#ffc36a"); }
+    for (const b of s.buildings) if (b.lot && b.area && !b.dark) { const [c, r] = b.doors?.[0] || [b.c, b.r]; hole((c + 0.5) * TILE, (r + 1) * TILE, 110, 0.75, lamp); if (this.openLots?.includes(b)) hole((b.c + sizeOf(b).w / 2) * TILE, (b.r + sizeOf(b).h / 2) * TILE, sizeOf(b).w * 26, 0.7); }
     for (const o of s.world.objects) {
       if (o.def.light) hole(o.x, o.y - 14, o.def.light * flick, 0.95, o.def.glow);
       if (o.b?.done && lit(o.b.type)) { hole(o.x - 24, o.y - 30, electric ? 150 : 95, 0.8, lamp); hole(o.x + 24, o.y - lit(o.b.type), electric ? 150 : 80, 0.7, lamp); }

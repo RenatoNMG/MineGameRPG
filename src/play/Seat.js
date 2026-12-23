@@ -46,7 +46,7 @@ export class Seat {
   sit(id) {
     this.pid = id;
     const you = this.you; Object.assign(you, this.s.world.freeSpot(you.x, you.y)); you.hw = 9; you.hh = 6;
-    this.particles = []; this.floaters = []; this.buildType = null; this.busy = null;
+    this.particles = []; this.floaters = []; this.buildType = null; this.busy = null; this.builder = null; this.ui.tools(null);
     this.view();
   }
   view() { this.renderer.setWorld(this.s); this.camera.w = this.renderer.canvas.width; this.camera.h = this.renderer.canvas.height; if (this.you) this.camera.follow(this.you, this.s.world, 9); }
@@ -144,6 +144,7 @@ export class Seat {
     if (this.builder && this.builder.action(name, value)) return;
     if (name === "escape") { if (this.buildType) this.setBuild(null); else if (this.busy) this.stopBusy(); else this.ui.escape(); return; }
     if (name === "escape-soft") { if (this.busy) this.stopBusy(); return; }
+    if (this.builder) return;
     if (name === "panel") { this.setBuild(null); this.ui.toggle(value); return; }
     if (this.ui.blocking() || this.busy) return;
     if (name === "speed") game.setSpeed(value);

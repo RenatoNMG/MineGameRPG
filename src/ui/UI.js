@@ -11,6 +11,7 @@ import * as self from "./panels/self.js";
 import * as economy from "./panels/economy.js";
 import * as world from "./panels/world.js";
 import { buildingCard, fireCard } from "./panels/places.js";
+import { lotCard, furnitureCard, toolsBar } from "./panels/property.js";
 
 /* UI — moldura: HUD, painéis, janelas e telas. O conteúdo vem de panels/ e as ações saem por commands.js. */
 export const PANELS = [
@@ -68,6 +69,7 @@ export class UI {
     this.$("pad-hints").hidden = !pad;
     this.$("pad-hints").innerHTML = [["A", "agir"], ["X", "comer"], ["Y", "mochila"], ["RT", "correr"], ["LB RB", "tempo"], ["Start", "menu"]].map(([b, t]) => `<span><kbd>${b}</kbd>${t}</span>`).join("");
     if (!pad) this.nav.clear();
+    if (this.game.builder) this.tools(this.game.builder);
   }
   toggle(id) { if (this.tab === id) this.closePanels(); else if (!this.modal && !this.fading) this.open(id); }
   open(id) { if (this.game.mode !== "play") return; this.card = null; this.tab = id; this.$("dialog").hidden = true; this.$("book").hidden = false; this.game.input.reset(); this.last.page = null; this.render(); this.$("page").scrollTop = 0; const now = this.$("page").querySelectorAll(".tree section")[this.game.s.era - 1]; if (now) now.parentElement.scrollLeft = now.offsetLeft - now.parentElement.offsetLeft - 200; }
@@ -75,7 +77,10 @@ export class UI {
   escape() { if (this.tab || this.card) this.closePanels(); else if (this.modal === "pause") this.resume(); else if (!this.modal) this.pause(); }
 
   person(p, near = true) { if (near) this.game.act.talk(p); this.show(() => world.personCard(this.game, p)); }
-  building(b) { this.show(() => (this.game.s.buildings.includes(b) ? buildingCard(this.game, b) : null)); }
+  building(b) { this.show(() => (this.game.s.buildings.includes(b) ? (b.lot ? lotCard : buildingCard)(this.game, b) : null)); }
+  furniture(o) { this.show(() => furnitureCard(this.game, o)); }
+  /** Barra do modo obra; null a esconde. */
+  tools(q) { const el = this.$("tools"); el.hidden = !q; this.root.classList.toggle("designing", !!q); if (!q) { this.dirty = true; return; } const x = el.querySelector(".tool-list")?.scrollLeft; el.innerHTML = toolsBar(this.game, q); const list = el.querySelector(".tool-list"); if (this.toolTab === q.tab && x) list.scrollLeft = x; this.toolTab = q.tab; const on = list.querySelector(".on"); if (on) { if (on.offsetLeft < list.scrollLeft) list.scrollLeft = on.offsetLeft; else if (on.offsetLeft + on.offsetWidth > list.scrollLeft + list.clientWidth) list.scrollLeft = on.offsetLeft + on.offsetWidth - list.clientWidth; } }
   fire() { this.show(() => fireCard(this.game)); }
   show(make) { this.card = make; this.tab = null; this.$("book").hidden = true; this.game.input.reset(); this.render(); this.$("dialog").scrollTop = 0; }
 

@@ -49,7 +49,7 @@ function walk(s, p, h) {
   return h;
 }
 
-export function doorOf(b) { const d = BUILDINGS[b.type]; return d.flat ? [(b.c + 0.5 + (b.id % d.w)) * TILE, (b.r + 1 + (b.id % (d.h - 1))) * TILE] : [(b.c + d.w / 2) * TILE, (b.r + d.h + 1) * TILE - 6]; }
+export function doorOf(b) { if (b.lot) { const q = b.doors?.[0]; return q ? [(q[2] + 0.5) * TILE, (q[3] + 1) * TILE - 6] : [(b.c + 0.5) * TILE, (b.r + b.h + 1) * TILE - 6]; } const d = BUILDINGS[b.type]; return d.flat ? [(b.c + 0.5 + (b.id % d.w)) * TILE, (b.r + 1 + (b.id % (d.h - 1))) * TILE] : [(b.c + d.w / 2) * TILE, (b.r + d.h + 1) * TILE - 6]; }
 function spotIn(b, p) { const d = BUILDINGS[b.type]; if (b.done && !d.flat) return [(b.c + ((p.id * 3) % d.w) + 0.5) * TILE, (b.r + d.h + 1) * TILE - 6]; if (!b.done) return [(b.c + ((p.id * 5) % d.w) + 0.5) * TILE, (b.r + d.h + 1) * TILE - 6]; return [(b.c + ((p.id * 3 + Math.floor(p.shift || 0)) % d.w) + 0.5) * TILE, (b.r + 1 + (p.id % (d.h - 1)) + 0.6) * TILE]; }
 
 function modeFor(s, p) {

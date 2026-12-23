@@ -1,5 +1,7 @@
 import { TILE, seeded, clamp } from "../core/util.js";
-import { BUILDINGS } from "../data/buildings.js";
+import { BUILDINGS, housingOf } from "../data/buildings.js";
+import { valueOf } from "./Property.js";
+import { spoilHome } from "./Needs.js";
 import { RECIPES, GATHER } from "../data/recipes.js";
 import { ITEMS } from "../data/items.js";
 import { TECHS } from "../data/techs.js";
@@ -38,7 +40,10 @@ export class Society {
     this.trade = new Trade(this);
     this.transient();
   }
-  transient() { this.paths = new Map(); this.planned = {}; this.gatherers = {}; this.claimed = new Set(); this.multCache = {}; this.countCache = null; }
+  /** Um tile que se fechou só invalida os caminhos que passavam por ele. */
+  blockPath(k) { for (const [key, path] of this.paths) if (path?.includes(k)) this.paths.delete(key); }
+  propertyChanged() { this.countCache = null; }
+  transient() { this.world.closed = (k) => this.blockPath(k); this.paths = new Map(); this.planned = {}; this.gatherers = {}; this.claimed = new Set(); this.multCache = {}; this.countCache = null; }
 
   /* ---------- Relógio ---------- */
   get day() { return dayOf(this.t); }
@@ -82,6 +87,7 @@ export class Society {
     this.gov.daily(money);
     this.trade.daily();
     this.world.fadeTraffic();
+    for (const b of this.buildings) if (b.lot) spoilHome(this, b);
     this.countCache = null;
     const income = adults.reduce((n, p) => n + p.income, 0) / Math.max(1, adults.length);
     this.wageAvg += (clamp(income / 9, 0.8 * this.market.level, 14 * this.market.level) - this.wageAvg) * 0.15;
@@ -127,8 +133,8 @@ export class Society {
   }
   /** Construções prontas deste tipo ou que evoluíram dele. */
   doneLine(type) { let n = 0; for (const b of this.buildings) if (b.done) { let t = b.type; while (t) { if (t === type) { n++; break; } t = BUILDINGS[t].from; } } return n; }
-  capacity() { return this.buildings.reduce((n, b) => n + (b.done ? BUILDINGS[b.type].housing : 0), 0); }
-  vacancy(b) { return b?.done ? BUILDINGS[b.type].housing - this.people.filter((p) => p.home === b.id).length : 0; }
+  capacity() { return this.buildings.reduce((n, b) => n + (b.done ? housingOf(b) : 0), 0); }
+  vacancy(b) { return b?.done ? housingOf(b) - this.people.filter((p) => p.home === b.id).length : 0; }
   healthcare() { let h = this.count("clinic") ? 0.35 : 0; for (const t of TECHS) if (t.health && this.techs.has(t.id)) h += t.health; return Math.min(0.85, h); }
   /** Nível de preços a partir do qual a comunidade para de emitir moeda: inflação branda, de longo prazo. */
   get anchor() { return 1 + this.day * 0.0012; }
@@ -137,13 +143,15 @@ export class Society {
   wealthOf(p) {
     let v = p.money + (p.bank ? p.bank.deposit - p.bank.loan : 0);
     for (const [id, q] of Object.entries(p.inv)) v += this.market.price(id) * q * 0.8;
-    for (const b of this.buildings) if (b.owner === p.id && b.done) v += (Object.entries(BUILDINGS[b.type].cost).reduce((n, [id, q]) => n + ITEMS[id].base * q, 0) + BUILDINGS[b.type].coin) * this.market.level * 0.8;
+    for (const b of this.buildings) if (b.owner === p.id && b.done) v += b.till + (b.lot ? valueOf(this, b) * 0.8 : (Object.entries(BUILDINGS[b.type].cost).reduce((n, [id, q]) => n + ITEMS[id].base * q, 0) + BUILDINGS[b.type].coin) * this.market.level * 0.8);
     return v;
   }
+  /** A sociedade domina esta receita? As de `city` só existem no modo Cidade. */
+  knows(r) { return (!r.city || this.city) && (!r.tech || this.techs.has(r.tech)); }
   /** O item pode ser produzido (coletado, fabricado) com o que a sociedade já sabe. */
-  canMake(id) { return !!GATHER[id] || (id === "hide") || RECIPES.some((r) => r.out[id] && (!r.tech || this.techs.has(r.tech))); }
+  canMake(id) { return !!GATHER[id] || (id === "hide") || RECIPES.some((r) => r.out[id] && this.knows(r)); }
   /** Há como obter estes materiais? Evita obras impossíveis. */
-  supplied(cost) { return Object.entries(cost).every(([id, q]) => have(this.market.stock, id) >= q * 0.5 || GATHER[id] || RECIPES.some((r) => r.out[id] && (!r.tech || this.techs.has(r.tech)) && (r.at.includes("hand") || this.buildings.some((b) => b.done && r.at.includes(BUILDINGS[b.type].at || b.type))))); }
+  supplied(cost) { return Object.entries(cost).every(([id, q]) => have(this.market.stock, id) >= q * 0.5 || GATHER[id] || RECIPES.some((r) => r.out[id] && this.knows(r) && (r.at.includes("hand") || this.buildings.some((b) => b.done && r.at.includes(BUILDINGS[b.type].at || b.type))))); }
   siteReady(b) { return siteReady(b); }
   builderWage(b) { return Math.max(this.wageAvg * 1.15, laborOf(this, b.next || b.type) / BUILDINGS[b.next || b.type].work); }
   marketSpot(p) {
@@ -165,7 +173,7 @@ export class Society {
   /** Quem não tem teto procura; famílias tentam ficar juntas. */
   housing() {
     for (const p of this.people) if (p.home != null && !this.building(p.home)?.done) p.home = null;
-    const homes = this.buildings.filter((b) => b.done && BUILDINGS[b.type].housing);
+    const homes = this.buildings.filter((b) => b.done && housingOf(b));
     for (const p of this.people) {
       if (p.you) continue;
       const mate = this.person(p.partner) || this.person(p.guardian);
@@ -215,7 +223,7 @@ export class Society {
   serialize() {
     const people = this.people.map((p) => { const { path, pi, node, moving, ...rest } = p; return { ...rest, mode: "", at: null }; });
     const { t, nextId, era, eraAt, knowledge, goal, studyRate, history, events, deaths, output, gdp, roads, wageAvg, avgJoy, hungry, youId, buildings } = this;
-    return { t, nextId, era, eraAt, knowledge, goal, studyRate, history, events, deaths, output, gdp, roads, wageAvg, avgJoy, hungry, youId, buildings, people, techs: [...this.techs], market: this.market.serialize(), gov: this.gov.serialize(), trade: this.trade.serialize(), world: this.world.serialize() };
+    return { t, nextId, era, eraAt, knowledge, goal, studyRate, history, events, deaths, output, gdp, roads, wageAvg, avgJoy, hungry, youId, buildings: buildings.map(({ rooms, furn, machines, doors, ...b }) => b), people, techs: [...this.techs], market: this.market.serialize(), gov: this.gov.serialize(), trade: this.trade.serialize(), world: this.world.serialize() };
   }
   static restore(world, d, on) {
     const s = new Society(world, { on });
@@ -224,7 +232,8 @@ export class Society {
     s.techs = new Set(techs);
     s.market = new Market(s, market); s.gov = new Government(s, gov); s.trade = new Trade(s, trade);
     world.restore(w);
-    for (const b of s.buildings) world.place(b);
+    for (const b of s.buildings) { world.place(b); if (b.lot) world.st.rebuild(b); }
+    for (const p of s.people) if (p.you) { p.hyg ??= 80; p.fun ??= 70; }
     s.transient();
     // Saves da versão 1 guardavam banco e livro-caixa em um lugar só.
     const me = s.you;

@@ -7,7 +7,12 @@ import { levelOf, PROFESSIONS } from "../data/professions.js";
 import { have, put, take, total } from "../sim/bag.js";
 import { productivity, practice, bestTool, workAt, seasonMult, takeJob, leaveJob, skill, chooseJob } from "../sim/Labor.js";
 import { eat, bond, marry, kin, ADULT } from "../sim/People.js";
-import { startSite, startUpgrade, deliver, checkDone, buildAt, pullFunds, siteReady, unlocked, costOf } from "../sim/Growth.js";
+import { FURNITURE } from "../data/furniture.js";
+import { valueOf } from "../sim/Property.js";
+import { MACHINES } from "../data/recipes.js";
+import { sizeOf, housingOf } from "../data/buildings.js";
+import { lotAt } from "./furnishing.js";
+import { startSite, startUpgrade, deliver, checkDone, buildAt, pullFunds, finish, siteReady, unlocked, costOf } from "../sim/Growth.js";
 
 /*
  * AÇÕES DO JOGADOR — usam as mesmas regras de produtividade, preço e obra dos NPCs.
@@ -44,7 +49,9 @@ export class Actions {
       if (v < bd) { bd = v; best = make(); }
     };
     for (const p of s.people) if (!p.you && !(p.asleep && p.home != null) && p.age >= 5) offer(p.x, p.y, 40, () => ({ person: p, x: p.x, y: p.y - 56, label: `Falar com ${p.name}` }), 10);
+    this.focusLot(offer);
     for (const b of s.buildings) {
+      if (b.lot) continue;
       const d = BUILDINGS[b.type];
       const x0 = b.c * TILE; const x1 = (b.c + d.w) * TILE; const y0 = b.r * TILE; const y1 = (b.r + d.h) * TILE;
       const cx = clamp(you.x, x0, x1); const cy = clamp(you.y, d.flat || !b.done ? y0 : y1 - 24, y1);
@@ -60,6 +67,22 @@ export class Actions {
     const { center: c } = world;
     offer((c.c + 0.5) * TILE, (c.r + 0.8) * TILE, 62, () => ({ fire: true, x: (c.c + 0.5) * TILE, y: c.r * TILE - 22, label: s.count("market") || s.count("hall") ? "Fogueira" : "Fogueira e mercado" }), 14);
     return best;
+  }
+  /** Dentro de um imóvel de peças: móveis ao alcance; na porta ou no terreno vazio, o próprio imóvel. */
+  focusLot(offer) {
+    const { s, you } = this; const { st } = s.world;
+    const here = lotAt(s, you.x, you.y);
+    if (here) for (const o of here.furn || []) {
+      const d = FURNITURE[o.type]; if (d.cat === "decor") continue;
+      const x = clamp(you.x, o.c * TILE, (o.c + d.w) * TILE); const y = clamp(you.y, o.r * TILE + 8, (o.r + d.h) * TILE);
+      offer(x, y, 38, () => ({ use: () => { this.g.ui.furniture(o); return null; }, furn: o, x: (o.c + d.w / 2) * TILE, y: o.r * TILE - 26, label: s.labelOf?.(o, here) || d.name }), 4);
+    }
+    for (const b of s.buildings) {
+      if (!b.lot || Math.abs(b.c * TILE - you.x) > 900 || Math.abs(b.r * TILE - you.y) > 900) continue;
+      const q = b.doors?.[0]; const label = s.nameOf?.(b) || BUILDINGS[b.type].name;
+      if (q) offer((q[0] + 0.5) * TILE, (q[1] + 1) * TILE - 4, 40, () => ({ building: b, x: (q[0] + 0.5) * TILE, y: q[1] * TILE - 26, label }), 8);
+      else if (b === here || (!b.area && Math.abs(clamp(you.x, b.c * TILE, (b.c + b.w) * TILE) - you.x) < 30 && Math.abs(clamp(you.y, b.r * TILE, (b.r + b.h) * TILE) - you.y) < 30)) offer(you.x, you.y, 40, () => ({ building: b, x: you.x, y: you.y - 60, label }), 30);
+    }
   }
   nearFire() { const { center: c } = this.s.world; return Math.hypot((c.c + 0.5) * TILE - this.you.x, (c.r + 0.8) * TILE - this.you.y) < 120; }
   nearMarket() {
@@ -135,12 +158,13 @@ export class Actions {
   }
 
   /* ---------- Fabricação ---------- */
-  stations() { const set = new Set(["hand"]); if (this.nearFire()) set.add("fire"); const { s, you } = this; for (const b of s.buildings) { if (!b.done) continue; const d = BUILDINGS[b.type]; if (Math.hypot((b.c + d.w / 2) * TILE - you.x, (b.r + d.h) * TILE - you.y) < 130) set.add(stationOf(b.type)); } return set; }
+  stations() { const set = new Set(["hand"]); if (this.nearFire()) set.add("fire"); const { s, you } = this; const here = lotAt(s, you.x, you.y); if (here) for (const o of here.furn || []) if (Math.hypot((o.c + 0.5) * TILE - you.x, (o.r + 0.5) * TILE - you.y) < 90) { const f = FURNITURE[o.type]; set.add("m:" + o.type); if (f.cook) set.add("fire"); if (f.cook > 1) set.add("m:range"); } for (const b of s.buildings) { if (!b.done || b.lot) continue; const d = BUILDINGS[b.type]; if (Math.hypot((b.c + d.w / 2) * TILE - you.x, (b.r + d.h) * TILE - you.y) < 130) set.add(stationOf(b.type)); } return set; }
   craftBlock(r, n = 1) {
     const { s, you } = this;
-    if (r.tech && !s.techs.has(r.tech)) return "Conhecimento ainda não descoberto.";
-    const at = this.stations();
-    if (!r.at.some((x) => at.has(x))) return `Faça isto em: ${r.at.map((x) => (x === "fire" ? "Fogueira" : BUILDINGS[x]?.name || x)).join(" ou ")}.`;
+    if (!s.knows(r)) return "Conhecimento ainda não descoberto.";
+    if (r.level && levelOf(you.xp[r.prof]) < r.level) return `Exige ${PROFESSIONS[r.prof].name.toLowerCase()} nível ${r.level}.`;
+    const at = this.stations(); const tools = MACHINES[r.id] || [];
+    if (!tools.some((x) => at.has("m:" + x)) && (s.city || !r.at.some((x) => at.has(x))) && !(r.at.includes("fire") && at.has("fire")) && !r.at.includes("hand")) return s.city ? `Precisa de: ${tools.map((x) => FURNITURE[x].name.toLowerCase()).join(" ou ")}.` : `Faça isto em: ${r.at.map((x) => (x === "fire" ? "Fogueira" : BUILDINGS[x]?.name || x)).join(" ou ")}.`;
     for (const [id, q] of Object.entries(r.in)) if (have(you.inv, id) < q * n - 0.01) return `Falta ${itemName(id).toLowerCase()}.`;
     if (you.rest < 6) return "Você está cansado demais.";
     return null;
@@ -149,7 +173,7 @@ export class Actions {
     const { s, you, g } = this;
     const no = this.craftBlock(r, n);
     if (no) return no;
-    const hours = (r.h * n) / productivity(s, you, r.prof) / 1.6;
+    const hours = (r.h * n) / productivity(s, you, r.prof) / 1.6 * (r.at.includes("fire") && this.stations().has("m:micro") ? 0.5 : 1);
     if (hours > 10) return "Isso levaria o dia todo. Faça menos por vez.";
     for (const [id, q] of Object.entries(r.in)) take(you.inv, id, q * n);
     const k = seasonMult(s, r);
@@ -158,7 +182,7 @@ export class Actions {
       you.rest = Math.max(0, you.rest - SHIFT_REST * hours);
       practice(s, you, r.prof, r.h * n * 1.3);
       // Usar a oficina dos outros tem custo.
-      const b = s.buildings.find((x) => x.done && r.at.includes(stationOf(x.type)) && x.owner !== you.id);
+      const b = s.buildings.find((x) => x.done && !x.lot && r.at.includes(stationOf(x.type)) && x.owner !== you.id);
       if (!r.at.includes("hand") && !r.at.includes("fire") && b && !s.buildings.some((x) => x.done && x.owner === you.id && r.at.includes(stationOf(x.type)))) {
         const fee = Math.min(you.money, Object.entries(r.out).reduce((v, [id, q]) => v + q * n * s.market.price(id), 0) * 0.08);
         you.money -= fee; b.till += fee; s.finance("Uso de oficinas", -fee);
@@ -204,10 +228,11 @@ export class Actions {
   }
   sleep() {
     const { s, g, you } = this;
+    if (!you.restRate) { const b = s.building(you.home); you.restRate = s.city ? 6 : b && !b.lot ? 14 : 10; }
     const h = s.hour;
     if (h > 7 && h < 18 && you.rest > 55) return "Ainda é dia e você está disposto.";
     const until = h < 6 ? 6.2 - h : h > 18 ? 30.2 - h : Math.min(8, (100 - you.rest) / 10);
-    g.pass(until, () => { g.save(); g.toast(`Dia ${s.day + 1}. Você acordou descansado.`); }, null, true);
+    g.pass(until, () => { g.save(); g.toast(`Dia ${s.day + 1}. ${you.rest > 85 ? "Você acordou descansado." : you.rest > 55 ? "Você dormiu mais ou menos." : "Você acordou moído: faltou cama ou faltaram horas."}`); you.restRate = 0; }, null, true);
     return null;
   }
 
@@ -218,6 +243,10 @@ export class Actions {
     const d = BUILDINGS[type];
     if (d.public && !s.gov.youRule) return "Obras públicas são decisão de quem governa.";
     if (!s.world.canPlace(type, c, r)) return d.near ? "A mina precisa ficar junto à serra, ao norte." : "Não cabe aqui.";
+    if (d.lot) {
+      const fee = d.coin * s.market.level; if (you.money < fee) return `Cercar o terreno custa ${g.coins(fee)}.`;
+      you.money -= fee; s.gov.collect(fee); s.finance("Terrenos", -fee); const b = startSite(s, type, c, r, you.id); b.land = d.coin; s.world.st.rebuild(b); finish(s, b); g.sfx("build"); g.ui.building(b); return null;
+    }
     const b = startSite(s, type, c, r, d.public ? "town" : you.id);
     g.renderer.refreshMinimap(s); g.sfx("build");
     if (d.public) s.log(`Por sua ordem, começou a obra: ${d.name}.`, "gov");
@@ -261,7 +290,7 @@ export class Actions {
   }
   sellBuilding(b) {
     const { s, you, g } = this;
-    const v = costOf(s, b.type) * 0.6;
+    const v = b.lot ? valueOf(s, b) * 0.7 : costOf(s, b.type) * 0.6;
     const rich = s.people.filter((p) => !p.you && p.age >= 18 && p.money > v).sort((x, y) => y.money - x.money)[0];
     const pay = rich ? v : Math.min(v, s.gov.cash * 0.5);
     if (pay < v * 0.3) return "Ninguém tem dinheiro para comprar.";
@@ -271,7 +300,7 @@ export class Actions {
     g.toast(`${rich ? rich.name : "A comunidade"} comprou por ${g.coins(pay)}.`); return null;
   }
   demolish(b) { const { s } = this; for (const p of s.people) { if (p.home === b.id) p.home = null; if (p.job?.b === b.id) { p.job = null; p.decideAt = 0; } } this.you.money += b.till; s.world.unplace(b); s.buildings.splice(s.buildings.indexOf(b), 1); s.countCache = null; s.paths.clear(); this.g.renderer.refreshMinimap(s); return null; }
-  moveIn(b) { const { s, you } = this; if (you.home === b.id) return "Você já mora aqui."; if (s.vacancy(b) < 1) return "A casa está cheia."; you.home = b.id; const q = s.person(you.partner); if (q && s.vacancy(b) > 0) q.home = b.id; return null; }
+  moveIn(b) { const { s, you } = this; if (you.home === b.id) return "Você já mora aqui."; if (s.vacancy(b) < 1) return b.lot ? "Não há cama livre sob um telhado." : "A casa está cheia."; you.home = b.id; const q = s.person(you.partner); if (q && s.vacancy(b) > 0) q.home = b.id; return null; }
 
   /* ---------- Pessoas ---------- */
   talk(p) {

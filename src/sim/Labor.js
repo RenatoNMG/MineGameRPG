@@ -42,7 +42,7 @@ export function practice(s, p, prof, h) {
   if (tool) take(p.inv, tool, h / ITEMS[tool].uses);
 }
 
-export const recipesOf = (s, type) => RECIPES.filter((r) => r.at.includes(stationOf(type)) && (!r.tech || s.techs.has(r.tech)));
+export const recipesOf = (s, type) => RECIPES.filter((r) => r.at.includes(stationOf(type)) && s.knows(r));
 export const seasonMult = (s, x) => (x.season ? x.season[s.season] : 1);
 
 /* ---------- Empresas ---------- */

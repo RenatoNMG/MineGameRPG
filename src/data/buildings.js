@@ -31,8 +31,15 @@ export const BUILDINGS = Object.fromEntries([
   b("school", "Escola", "Público", 4, 3, "Professores geram conhecimento e jovens aprendem ofícios.", { cost: { plank: 16, brick: 14 }, coin: 60, work: 36, jobs: 2, prof: "administrador", tech: "writing", per: 45, study: 9, public: true }),
   b("townhall", "Prefeitura", "Público", 4, 3, "Impostos bem cobrados e governo. Libera o painel de administração.", { cost: { stone: 28, plank: 16, brick: 12 }, coin: 90, work: 44, jobs: 1, prof: "administrador", tech: "law", max: 1, per: 25, study: 4, public: true }),
   b("clinic", "Casa de cura", "Público", 3, 3, "Produz remédios e reduz mortes.", { cost: { brick: 14, plank: 10 }, coin: 50, work: 30, jobs: 1, prof: "artesao", tech: "medicine", per: 50, health: 0.35 }),
-  b("power", "Usina", "Público", 4, 4, "Queima carvão e dá 30% mais produção a toda a cidade.", { cost: { brick: 30, steel: 14, machine: 8 }, coin: 300, work: 80, jobs: 2, prof: "ferreiro", tech: "electricity", max: 1, per: 60, public: true })
+  b("power", "Usina", "Público", 4, 4, "Queima carvão e dá 30% mais produção a toda a cidade.", { cost: { brick: 30, steel: 14, machine: 8 }, coin: 300, work: 80, jobs: 2, prof: "ferreiro", tech: "electricity", max: 1, per: 60, public: true }),
+  b("plotS", "Terreno pequeno", "Terreno", 9, 8, "Chão livre para erguer parede por parede.", { cost: {}, coin: 4, work: 0, lot: true, flat: true }),
+  b("plotM", "Terreno médio", "Terreno", 12, 10, "Espaço para uma casa com vários cômodos.", { cost: {}, coin: 9, work: 0, lot: true, flat: true }),
+  b("plotL", "Terreno grande", "Terreno", 16, 13, "Para uma mansão, uma loja ou uma fábrica.", { cost: {}, coin: 18, work: 0, lot: true, flat: true })
 ].map((x) => [x.id, x]));
+/** Imóveis de peças (b.lot) têm o tamanho do próprio terreno; os demais, o do tipo. */
+export const sizeOf = (b) => ({ w: b.w || BUILDINGS[b.type].w, h: b.h || BUILDINGS[b.type].h });
+/** Quantas pessoas moram ali: nos imóveis de peças, quantas camas há sob telhado. */
+export const housingOf = (b) => (b.lot ? b.beds || 0 : BUILDINGS[b.type].housing);
 
 export const BUILDING_IDS = Object.keys(BUILDINGS);
 export const stationOf = (type) => BUILDINGS[type].at || type;

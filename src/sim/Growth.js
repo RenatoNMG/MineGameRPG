@@ -1,4 +1,4 @@
-import { BUILDINGS, BUILDING_IDS, ROAD } from "../data/buildings.js";
+import { BUILDINGS, BUILDING_IDS, ROAD, housingOf } from "../data/buildings.js";
 import { TECHS, techById } from "../data/techs.js";
 import { ERAS } from "../data/eras.js";
 import { TILE } from "../core/util.js";
@@ -14,6 +14,7 @@ export const unlocked = (s, id) => { const d = BUILDINGS[id]; return !d.tech || 
 /* ---------- Obras ---------- */
 export function startSite(s, type, c, r, owner) {
   const b = { id: s.nextId++, type, c, r, owner, done: false, need: { ...BUILDINGS[type].cost }, work: BUILDINGS[type].work, stock: {}, till: 0, workers: [], builders: [], recipe: null, wage: 0, since: s.t };
+  if (BUILDINGS[type].lot) Object.assign(b, { lot: true, w: BUILDINGS[type].w, h: BUILDINGS[type].h, roof: 1, furn: [], rooms: [], beds: 0, store: 40 });
   s.buildings.push(b);
   s.world.place(b);
   s.paths.clear();
@@ -71,10 +72,10 @@ export function finish(s, b) {
   const o = s.person(b.owner);
   if (o) o.money += b.till; else s.gov.collect(b.till);
   b.till = b.capital = b.base = 0; b.type = type; b.done = true; b.next = null; b.need = null; b.work = 0; b.builtAt = s.t;
-  s.world.reindex(s.world.objectOf(b));
+  if (!b.lot) s.world.reindex(s.world.objectOf(b));
   s.paths.clear(); s.multCache = {};
   if (o) o.rep += 2;
-  s.log(was && was !== BUILDINGS[type].name ? `${was} virou ${BUILDINGS[type].name}.` : `${BUILDINGS[type].name} pronta para uso${o ? (o.you ? " (sua)" : `, de ${o.name}`) : ""}.`, "build");
+  s.log(was && was !== BUILDINGS[type].name ? `${was} virou ${BUILDINGS[type].name}.` : `${BUILDINGS[type].name}: ${b.lot ? "cercado e pronto para construir" : "pronta para uso"}${o ? (o.you ? " (sua)" : `, de ${o.name}`) : ""}.`, "build");
   s.emit("built", { b });
 }
 
@@ -92,7 +93,7 @@ export function plan(s) {
   const pop = s.people.length;
   const wish = [];
   const next = ERAS[s.era]?.need?.built || {};
-  const planned = s.buildings.reduce((n, b) => n + (BUILDINGS[b.next || b.type].housing || 0), 0);
+  const planned = s.buildings.reduce((n, b) => n + (b.lot ? housingOf(b) : BUILDINGS[b.next || b.type].housing || 0), 0);
   const home = homeTypes.find((t) => unlocked(s, t) && s.supplied(BUILDINGS[t].cost));
   if (planned < pop + 3 && home) {
     const old = s.buildings.find((b) => b.done && !b.next && BUILDINGS[b.type].housing && homeTypes.indexOf(b.type) > homeTypes.indexOf(home) && !s.person(b.owner)?.you);
@@ -101,7 +102,7 @@ export function plan(s) {
   }
   for (const id of BUILDING_IDS) {
     const d = BUILDINGS[id];
-    if (!unlocked(s, id) || d.housing) continue;
+    if (!unlocked(s, id) || d.housing || d.lot) continue;
     const line = countLine(s, id);
     const want = Math.max(next[id] || 0, Math.min(d.max || 99, d.per ? Math.max(1, Math.round(pop / d.per)) : 1));
     if (line >= want && !d.from) continue;

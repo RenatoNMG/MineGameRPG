@@ -5,7 +5,7 @@ import { rumble } from "./Pads.js";
  * `device` acompanha o último aparelho usado, e a interface troca os botões mostrados.
  */
 const MOVE = { w: [0, -1], a: [-1, 0], s: [0, 1], d: [1, 0], ArrowUp: [0, -1], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowRight: [1, 0] };
-const ACTIONS = { " ": ["act"], e: ["interact"], Enter: ["interact"], r: ["eat"], Escape: ["escape"], n: ["mute"], p: ["speed", 0], 1: ["speed", 1], 2: ["speed", 2], 3: ["speed", 3], "+": ["zoom", 0.25], "=": ["zoom", 0.25], "-": ["zoom", -0.25], q: ["rotate"], x: ["remove"], Delete: ["remove"], Tab: ["piece", 1],
+const ACTIONS = { " ": ["act"], e: ["interact"], Enter: ["interact"], r: ["eat"], Escape: ["escape"], n: ["mute"], p: ["speed", 0], 1: ["speed", 1], 2: ["speed", 2], 3: ["speed", 3], "+": ["zoom", 0.25], "=": ["zoom", 0.25], "-": ["zoom", -0.25], q: ["rotate"], x: ["remove"], Delete: ["remove"], Tab: ["piece", 1], ",": ["tab", -1], ".": ["tab", 1],
   i: ["panel", "bag"], c: ["panel", "craft"], b: ["panel", "build"], m: ["panel", "map"], k: ["panel", "market"], t: ["panel", "tech"], g: ["panel", "society"], f: ["panel", "finance"], o: ["panel", "people"], j: ["panel", "jobs"], h: ["panel", "you"], v: ["panel", "company"], l: ["panel", "property"] };
 
 /** Nome do botão de cada ação, por aparelho. */
@@ -14,7 +14,7 @@ export const KEYS = {
   rotate: { keys: "Q", pad: "Y" }, remove: { keys: "X", pad: "X" }, piece: { keys: "Tab", pad: "LB RB" }, menu: { keys: "Esc", pad: "Start" }
 };
 const PAD_PLAY = { A: ["interact"], B: ["escape-soft"], X: ["eat"], Y: ["panel", "bag"], LB: ["faster", -1], RB: ["faster", 1], LT: ["panel", "you"], BACK: ["panel", "map"], START: ["escape"], UP: ["panel", "build"], DOWN: ["panel", "craft"], LEFT: ["panel", "jobs"], RIGHT: ["panel", "company"], R3: ["zoom-cycle"] };
-const PAD_BUILD = { A: ["interact"], B: ["escape"], X: ["remove"], Y: ["rotate"], LB: ["piece", -1], RB: ["piece", 1], UP: ["cursor", [0, -1]], DOWN: ["cursor", [0, 1]], LEFT: ["cursor", [-1, 0]], RIGHT: ["cursor", [1, 0]], START: ["escape"] };
+const PAD_BUILD = { A: ["interact"], B: ["escape"], X: ["remove"], Y: ["rotate"], LB: ["piece", -1], RB: ["piece", 1], LT: ["tab", -1], RT: ["tab", 1], UP: ["cursor", [0, -1]], DOWN: ["cursor", [0, 1]], LEFT: ["cursor", [-1, 0]], RIGHT: ["cursor", [1, 0]], START: ["escape"] };
 
 export class Input {
   constructor(canvas, onAction, { keys = true, pad = "any" } = {}) {

@@ -34,7 +34,7 @@ export function build(g) {
   return `<p class="lead-line">Escolha, marque o lugar e entregue os materiais na obra. Você pode construir com as próprias mãos ou deixar dinheiro no caixa para contratar construtores.</p>${Object.entries(groups).map(([name, list]) => `<h4>${name}</h4>${list.map(([id, d]) => {
     const open = unlocked(s, id); const pub = d.public && !s.gov.youRule;
     const why = !open ? `Exige descobrir ${TECHS.find((t) => t.id === d.tech)?.name || "algo novo"}` : pub ? "Obra pública: decisão de quem governa" : "";
-    return `<article class="line${why ? " off" : ""}"><span class="pic">${pic(id)}</span><div><b>${d.name}</b> <small>${d.housing ? `${d.housing} moradores` : d.jobs ? `${d.jobs} vagas` : ""}</small><p>${d.desc}</p>${needs(d.cost, p.inv)}<small>${why || `Custo estimado comprando tudo: ${g.coins(costOf(s, id))}. Existem ${s.doneLine(id)}.`}</small></div>${btn("Construir", "place", { id }, { off: !!why, why, cls: why ? "" : "primary" })}</article>`;
+    return `<article class="line${why ? " off" : ""}"><span class="pic">${pic(id)}</span><div><b>${d.name}</b> <small>${d.housing ? `${d.housing} moradores` : d.jobs ? `${d.jobs} vagas` : ""}</small><p>${d.desc}</p>${needs(d.cost, p.inv)}<small>${why || (d.lot ? `Taxa de ${g.coins(d.coin * s.market.level)}. ${d.w} por ${d.h} passos.` : "") || `Custo estimado comprando tudo: ${g.coins(costOf(s, id))}. Existem ${s.doneLine(id)}.`}</small></div>${btn("Construir", "place", { id }, { off: !!why, why, cls: why ? "" : "primary" })}</article>`;
   }).join("")}`).join("")}`;
 }
 
