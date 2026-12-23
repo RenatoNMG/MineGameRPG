@@ -16,8 +16,8 @@ const HOMES = {
   poor: [["rustico", 0, 6], ["rustico", 0, 6], null, ["rustico", 0, 6], ["classico", 0, 4], ["rustico", 0, 6], null, ["classico", 0, 4], ["rustico", 0, 6], ["rustico", 0, 4], null],
   work: [["classico", 1, 4], ["colorido", 1, 4], ["rustico", 1, 4], null], mid: [["colorido", 2, 4], ["classico", 2, 4], null, ["moderno", 2, 4], ["rustico", 2, 4], null], rich: [["moderno", 4, 4], null, ["classico", 4, 4], null]
 };
-const SHOP = ["grocery", "bakery", "snackbar", "clothing", "grocery", "restaurant", "furniture", "pharmacy", null];
-const IND = ["metal", "wood", "ceramic", null, "textile", null, "chem", "tech", null, null, null, null];
+const SHOP = ["grocery", "bakery", "snackbar", "clothing", "grocery", "restaurant", "furniture", "pharmacy", null, "gifts", null, null];
+const IND = ["metal", "wood", "ceramic", null, "textile", null, "chem", "tech", null, null];
 
 export function foundCity(s, { name = "Kael", sex = "m" } = {}) {
   s.era = 6; s.eraAt = [0, 0, 0, 0, 0, 0]; s.techs = new Set(TECHS.map((t) => t.id).filter((t) => !["telecom", "automation"].includes(t))); s.gov.cash = 4000; s.gov.tax = 0.1; s.t = 7;

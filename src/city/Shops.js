@@ -26,7 +26,9 @@ export const shelves = (b) => (b.furn || []).filter((o) => o.indoor && FURNITURE
 export const kitchens = (b) => (b.furn || []).filter((o) => o.indoor && FURNITURE[o.type].kitchen);
 export const onSale = (b, id) => (SHOPS[b.biz.kind].serve ? have(b.stock, id) : shelves(b).reduce((n, o) => n + (o.item === id ? o.n || 0 : 0), 0));
 export const wares = (b) => { const set = new Set(SHOPS[b.biz.kind].serve ? SHOPS[b.biz.kind].items : []); for (const o of shelves(b)) if (o.item && o.n > 0.05) set.add(o.item); return [...set].filter((id) => onSale(b, id) > 0.05); };
-export const clerks = (s, b) => b.workers.reduce((n, id) => { const p = s.person(id); return n + (p?.post === b.id && ["atendente"].includes(p.job?.role) ? 1 : 0); }, 0);
+/** Jogadores que estão ajudando no balcão contam como atendentes. */
+const helpers = (s, b) => s.people.filter((p) => p.you && p.helping?.b === b.id && p.helping.role === "atendente");
+export const clerks = (s, b) => helpers(s, b).length + b.workers.reduce((n, id) => { const p = s.person(id); return n + (p?.post === b.id && ["atendente"].includes(p.job?.role) ? 1 : 0); }, 0);
 export const isOpen = (s, b) => b.biz.open !== false && s.hour >= HOURS[0] && s.hour < HOURS[1] && !b.site && clerks(s, b) > 0;
 /** Nota do lugar: conforto do salão, variedade e reputação. */
 export const appealOf = (b) => clamp((b.comfort || 0) * 0.35 + (b.biz.fame || 0) + wares(b).length * 0.2, 0, 8);
@@ -38,7 +40,7 @@ export function planShop(s, b) {
   if (!managed) return;
   const items = def.items.length ? def.items : depotItems(s, b); let cost = 0; let lack = 0;
   for (const id of def.serve ? [] : items) {
-    const want = Math.min(260, (sold[id] ?? first(s, id)) * (ITEMS[id].spoil > 0.1 ? 1.4 : 2.6) + 1); const n = want - have(b.stock, id) - onSale(b, id); if (n < 0.5) continue;
+    const want = Math.min(260, (sold[id] ?? first(s, id)) * (ITEMS[id].spoil > 0.1 ? 1.4 : 2.6) + 1, Math.max(1, 900 / ITEMS[id].base)); const n = want - have(b.stock, id) - onSale(b, id); if (n < 0.5) continue;
     if (z.kind === "bakery" && (b.machines || []).length && b.workers.length > 1) continue; // Quem tem forno e padeiro não compra pão.
     const est = n * s.market.price(id) * 1.1; if (b.till < est) fund(s, b, est - b.till); const got = source(s, b, id, n); cost += est; if (got < n * 0.5) lack++;
   }
@@ -78,7 +80,7 @@ export function shopNight(s, b) {
 /** Balcão: até 16 clientes por hora por atendente; vendedor experiente atende mais. */
 function served(s, b) {
   const z = b.biz; const h = Math.floor(s.t); if (z.tick !== h) { z.tick = h; z.line = 0; }
-  const cap = b.workers.reduce((n, id) => { const p = s.person(id); return n + (p?.post === b.id && p.job?.role === "atendente" ? 16 * effort(s, p, "comerciante") : 0); }, 0);
+  const cap = b.workers.reduce((n, id) => { const p = s.person(id); return n + (p?.post === b.id && p.job?.role === "atendente" ? 16 * effort(s, p, "comerciante") : 0); }, helpers(s, b).reduce((n, p) => n + 16 * effort(s, p, "comerciante"), 0));
   if (z.line >= cap) return false; z.line++; return true;
 }
 /** Vende até `n` unidades. Cobra, paga o imposto e registra. Devolve quanto saiu. */

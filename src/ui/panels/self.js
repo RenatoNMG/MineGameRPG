@@ -3,6 +3,7 @@ import { RECIPES } from "../../data/recipes.js";
 import { PROFESSIONS, levelOf, xpFor, rankOf, MAX_LEVEL } from "../../data/professions.js";
 import { BUILDINGS } from "../../data/buildings.js";
 import { TRAITS } from "../../data/people.js";
+import { CLASSES, ROLES } from "../../data/companies.js";
 import { have } from "../../sim/bag.js";
 import { bestTool, techMult } from "../../sim/Labor.js";
 import { icon, face, btn, meter, needs, stat, num, qty, esc } from "../html.js";
@@ -21,7 +22,7 @@ export function you(g) {
     <p class="hint">Alegria aumenta sua produção. Comida variada, casa, higiene, diversão, amigos e bens elevam a alegria.</p>
     <div class="row">${btn("Comer", "eat")}${btn("Estudar 2 horas", "study")}</div></div>
     <div><div class="stats">${stat("Dinheiro", g.coins(p.money))}${stat("Patrimônio", g.coins(s.wealthOf(p)))}${stat("Prestígio", num(p.rep), "decide as eleições")}</div>
-    <h3>Vida</h3><dl class="facts"><dt>Casa</dt><dd>${home ? BUILDINGS[home.type].name : "Sem teto: dorme junto à fogueira"}</dd><dt>Família</dt><dd>${mate ? `${esc(mate.name)}${kids.length ? ` e ${kids.map((k) => esc(k.name)).join(", ")}` : ""}` : kids.length ? kids.map((k) => esc(k.name)).join(", ") : "Ainda não formou"}</dd><dt>Ferramenta</dt><dd>${tool ? `${ITEMS[tool].name} (${num(ITEMS[tool].tool, 2)}× a produção, ${num(have(p.inv, tool) * 100)}% de uso restante)` : "Mãos nuas"}</dd>
+    <h3>Vida</h3><dl class="facts">${s.city ? `<dt>Classe</dt><dd>${CLASSES[p.cls || 0].name}: ${CLASSES[p.cls || 0].text}</dd><dt>Trabalho</dt><dd>${p.job?.role ? `${ROLES[p.job.role]} em ${esc(s.nameOf(s.building(p.job.b)))}` : "sem emprego fixo"}</dd>` : ""}<dt>Casa</dt><dd>${home ? esc(s.nameOf?.(home) || BUILDINGS[home.type].name) : s.city ? "Sem teto: dorme na rua" : "Sem teto: dorme junto à fogueira"}</dd><dt>Família</dt><dd>${mate ? `${esc(mate.name)}${kids.length ? ` e ${kids.map((k) => esc(k.name)).join(", ")}` : ""}` : kids.length ? kids.map((k) => esc(k.name)).join(", ") : "Ainda não formou"}</dd><dt>Ferramenta</dt><dd>${tool ? `${ITEMS[tool].name} (${num(ITEMS[tool].tool, 2)}× a produção, ${num(have(p.inv, tool) * 100)}% de uso restante)` : "Mãos nuas"}</dd>
     ${Object.entries(p.wants).filter(([, t]) => t > s.t).map(([k, t]) => `<dt>${SLOTS[k]}</dt><dd>dura mais ${Math.ceil((t - s.t) / 24)} dias</dd>`).join("")}</dl>
     <h3>Amizades</h3>${friends.length ? `<ul class="plain">${friends.map(([id, v]) => `<li><span>${esc(s.person(+id)?.name || "")}</span>${meter(v / 100, "love")}</li>`).join("")}</ul>` : '<p class="none">Converse com os moradores: amizade traz empregados, votos e família.</p>'}</div></div>`;
 }
@@ -45,7 +46,7 @@ export function craft(g) {
     const max = Math.min(10, ...Object.entries(r.in).map(([id, q]) => Math.floor(have(p.inv, id) / q + 0.001)));
     return [no ? 1 : 0, `<article class="line${no ? " off" : ""}">${icon(out[0])}<div><b>${r.name}</b> <small>rende ${Object.entries(r.out).map(([id, q]) => `${num(q, 1)} ${ITEMS[id].name.toLowerCase()}`).join(", ")}</small>${needs(r.in, p.inv)}${no ? `<small class="warn">${no}</small>` : ""}</div><div class="row">${btn("Fazer 1", "craft", { id: r.id, n: 1 }, { off: !!no, cls: no ? "" : "primary" })}${max > 1 ? btn(`Fazer ${max}`, "craft", { id: r.id, n: max }, { off: !!no }) : ""}</div></article>`];
   }).sort((a, b) => a[0] - b[0]).map((x) => x[1]).join("");
-  return `<p class="lead-line">Fabricar gasta horas do dia. Ferramentas e experiência reduzem esse tempo. Oficinas de outros cobram uma pequena taxa.</p>${rows}`;
+  return `<p class="lead-line">Fabricar gasta horas do dia. Ferramentas e experiência reduzem esse tempo. ${s.city ? "Use a máquina certa: em casa, na sua empresa ou à mão." : "Oficinas de outros cobram uma pequena taxa."}</p>${rows}`;
 }
 
 export function jobs(g) {

@@ -18,7 +18,7 @@ const STRIPS = [
   { r: 45, h: 10, cols: [["poor", 8, 3], ["pub", 8, 3, 1], ["mid", 11, 3]] },
   { r: 58, h: 10, cols: [["poor", 7, 4], ["shop", 11, 3], ["mid", 11, 3]] },
   { r: 71, h: 9, cols: [["poor", 7, 4], ["shop", 11, 3], ["work", 8, 4]] },
-  { r: 84, h: 12, cols: [["ind", 16, 2], ["ind", 17, 2], ["ind", 17, 2]] }
+  { r: 84, h: 12, cols: [["ind", 16, 2], ["shop", 11, 3], ["ind", 17, 2]] }
 ];
 const px = (c) => (c + 0.5) * TILE; const base = (r) => (r + 1) * TILE - 4;
 

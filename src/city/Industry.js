@@ -2,6 +2,7 @@ import { RECIPES, MACHINES, recipeById } from "../data/recipes.js";
 import { FURNITURE } from "../data/furniture.js";
 import { BUILDINGS, stationOf } from "../data/buildings.js";
 import { SHOPS } from "../data/companies.js";
+import { ITEMS } from "../data/items.js";
 import { have, put, take, total } from "../sim/bag.js";
 import { practice, seasonMult } from "../sim/Labor.js";
 import { levelOf } from "../data/professions.js";
@@ -35,7 +36,9 @@ export function planPlant(s, b) {
       if (o.order && o.order !== r.id) continue;
       let v = margin(s, r, hours / r.h / 2); if (r.id === o.recipe) v = v * 1.15 + 0.1; if (r.level && crewLevel(s, b, r) < r.level) v = o.order ? v : -9; if (v > bv) { bv = v; best = r; }
     }
-    const pay = bv * speed - (d.power || 0) * POWER; const on = !!best && !o.broken && (!!o.order || pay > s.minWage * 1.08);
+    const pay = bv * speed - (d.power || 0) * POWER; const on = !!best && !o.broken && (!!o.order || !managed || pay > s.minWage * 1.08);
+    // Empresa do jogador sem gerente: a vaga continua aberta, mas no automático a máquina não trabalha no prejuízo.
+    o.idle = !managed && !o.order && pay <= 0;
     o.offDays = on ? 0 : (o.offDays || 0) + 1; const off = o.offDays > (o.recipe ? 2 : 0);
     if ((best && o.recipe !== best.id) || !!o.off !== off) { b.biz.plan = (b.biz.plan || 0) + 1; }
     o.off = off; if (best && on) o.recipe = best.id;
@@ -63,7 +66,7 @@ export function produce(s, p, b, slot, h) {
     const r = recipeById[b.recipe]; if (!r) return false; const d = BUILDINGS[b.type];
     return batch(s, p, b, r, (effort(s, p, r.prof) * FIELD * (d.bonus || 1) * h) / r.h, h);
   }
-  const o = s.world.st.furn.get(slot.o); if (!o || o.broken || b.dark) return false; const d = FURNITURE[o.type]; const r = recipeById[o.recipe]; if (!r || (o.off && !p.you)) return false;
+  const o = s.world.st.furn.get(slot.o); if (!o || o.broken || b.dark) return false; const d = FURNITURE[o.type]; const r = recipeById[o.recipe]; if (!r || o.idle || (o.off && !p.you)) return false;
   if (r.level && levelOf(p.xp[r.prof]) < r.level) { practice(s, p, r.prof, h); if (levelOf(p.xp[r.prof]) < r.level - 2) return false; }
   const ok = batch(s, p, b, r, (effort(s, p, r.prof) * s.auto * (d.machine || 1.4) * (1 - (o.wear || 0) * 0.3) * h) / r.h, h);
   if (ok) { b.kwh = (b.kwh || 0) + (d.power || 0) * h; o.wear = Math.min(1, (o.wear || 0) + h * 0.0028); o.usedAt = s.t; if (o.wear > 0.6 && s.rnd() < h * (o.wear - 0.55) * 0.06) { o.broken = true; if (s.person(s.bossId(b))?.you) s.emit("note", { p: s.person(s.bossId(b)), text: `Quebrou: ${d.name.toLowerCase()} em ${s.nameOf(b)}.` }); } }
@@ -82,6 +85,9 @@ function batch(s, p, b, r, n, h) {
 export function inputsOf(b) { const set = new Set(); if (!b.lot) for (const id of Object.keys(recipeById[b.recipe]?.in || {})) set.add(id); for (const o of b.machines || []) for (const id of Object.keys(recipeById[o.recipe]?.in || {})) set.add(id); for (const o of b.furn || []) if (FURNITURE[o.type].kitchen) for (const id of Object.keys(recipeById[o.recipe]?.in || {})) set.add(id); return set; }
 /** Fim do dia: guarda-se um pouco para clientes diretos e o resto vai ao atacado. */
 export function sellOut(s, b) {
+  if (b.biz?.kind === "depot") { // Distribuidora: segura o estoque até o preço subir.
+    if (b.autosell !== false) for (const id of Object.keys(b.stock)) if (s.market.price(id) > ITEMS[id].base * 1.02) { const v = s.market.sell(b.stock, id, b.stock[id] * 0.4); if (v) book(b, "sales", v); } return;
+  }
   if (b.autosell === false || (b.biz && SHOPS[b.biz.kind])) return; const keep = inputsOf(b);
   for (const id of Object.keys(b.stock)) { if (keep.has(id) || id === "equip") continue; const n = b.stock[id] * (b.lot ? 0.7 : 0.85); const v = s.market.sell(b.stock, id, n); if (v) book(b, "sales", v); }
 }

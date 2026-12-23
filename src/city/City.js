@@ -18,7 +18,7 @@ import { levelOf, PROF_IDS } from "../data/professions.js";
 import { CityMarket } from "./Market.js";
 import { ZONES } from "./map.js";
 import { classesDaily } from "./Classes.js";
-import { jobMarket, leave, hire, slotCount, openings, slotsOf, companiesList, assign } from "./Work.js";
+import { jobMarket, leave, hire, fire, slotCount, openings, slotsOf, companiesList, assign } from "./Work.js";
 import { closeDay, shut } from "./Books.js";
 import { planPlant, sellOut, margin } from "./Industry.js";
 import { isShop, planShop, shopNight, sellTo, onSale, isOpen, costOf } from "./Shops.js";
@@ -68,7 +68,7 @@ export class City extends Society {
   trimStaff() { for (const b of this.buildings) { if (b.site || this.person(this.bossId(b))?.you) continue; const max = Math.min(b.hire ?? 99, slotsOf(this, b).filter((q) => !q.off).length); while (b.workers.length > Math.max(max, 0)) { const id = b.workers.find((x) => !this.person(x)?.job?.own && !this.person(x)?.you) ?? null; if (id == null) break; this.quit(this.person(id), "corte de vagas"); } } }
 
   daily() {
-    const money = this.money(); this.valueNight(); housingDaily(this); rentsDaily(this); this.life(); this.loans(); this.govern(); this.trade.daily(); this.world.fadeTraffic();
+    const money = this.money(); this.valueNight(); this.attendance(); housingDaily(this); rentsDaily(this); this.life(); this.loans(); this.govern(); this.trade.daily(); this.world.fadeTraffic();
     this.market.age(1); this.market.border(); this.market.inflate();
     for (const b of this.shops()) shopNight(this, b); for (const b of this.buildings) if (b.lot) spoilHome(this, b);
     classesDaily(this); dreams(this); ventures(this); this.countCache = null; this.shopList = null;
@@ -81,6 +81,8 @@ export class City extends Society {
     for (const p of this.people) if (p.you) { p.ledger.push({ d: this.day, ...p.ledgerToday }); if (p.ledger.length > 24) p.ledger.shift(); p.ledgerToday = {}; }
     this.record(money); this.emit("day", {});
   }
+  /** Contrato é compromisso: três faltas sem folga e a vaga é de outro. */
+  attendance() { for (const p of this.people) { if (!p.you || p.away || !p.job?.role || p.job.own) continue; const d = this.day - 1; if (p.job.since >= d || (d + p.id) % 7 === 0 || p.workedOn === d) continue; p.missed = (p.missed || 0) + 1; if (p.missed >= 3) { (p.fired ||= {})[p.job.b] = this.day + 10; p.missed = 0; fire(this, p, "faltou demais"); } else this.emit("note", { p, text: `Você faltou ao trabalho. Faltas: ${p.missed} de 3.` }); } }
   valueNight() { for (const b of this.buildings) if (b.vacantAt != null && b.biz) b.vacantAt = null; }
 
   /* ---------- Vida ---------- */
@@ -93,7 +95,7 @@ export class City extends Society {
   life() {
     const care = this.healthcare();
     for (const p of [...this.people]) {
-      p.age += 1 / YEAR_DAYS; p.income = p.income * 0.75 + p.earned * 0.25; p.earned = 0;
+      if (p.away) continue; p.age += 1 / YEAR_DAYS; p.income = p.income * 0.75 + p.earned * 0.25; p.earned = 0;
       for (const id of FOODS) if (p.inv[id]) put(p.inv, id, -p.inv[id] * (ITEMS[id].spoil || 0) * (p.you ? 0.6 : 0.5));
       if (!p.sick && this.rnd() < 0.012 * (TRAITS[p.trait]?.tough || 1) * (1 - care) * (p.health < 50 ? 3 : 1) * (p.hyg < 20 ? 2.5 : 1)) { p.sick = 60; if (p.you) this.emit("sick", { p }); }
       p.warm = true; this.mood(p); const old = Math.max(0, p.age - 58 - care * 12); const dies = p.health <= 0 || (old > 0 && this.rnd() < (old / 30) ** 2 * 0.045);
@@ -120,6 +122,12 @@ export class City extends Society {
   creditOf(p) { return p.you ? this.gov.loanLimit() : Math.max(0, this.wealthOf(p) * 0.6 + p.income * 25 - (p.loan || 0)); }
   borrow(p, n) { const q = Math.min(n, this.creditOf(p)); if (q <= 0) return 0; p.loan = (p.loan || 0) + q; p.money += q; this.gov.cash -= q; return q; }
   loans() {
+    // Quem joga paga parcelas do banco todo dia; nove atrasos seguidos e um imóvel vai a leilão.
+    for (const p of this.people) if (p.you && !p.away && p.bank?.loan > 0) {
+      const a = p.bank; a.loan *= 1.006; const due = Math.min(a.loan, Math.max(0.5, a.loan * 0.015)); let q = Math.min(due, p.money); p.money -= q; const r = Math.min(due - q, a.deposit); a.deposit -= r; q += r; a.loan -= q; this.gov.collect(q); this.finance("Parcela do banco", -q, p); if (a.loan < 0.05) a.loan = 0;
+      a.late = q < due * 0.5 ? (a.late || 0) + 1 : 0; if (a.late > 2) this.emit("note", { p, text: `Parcela atrasada: ${a.late} de 9 dias.` });
+      if (a.late > 8) { const b = this.buildings.filter((x) => x.owner === p.id).sort((x, y) => valueOf(this, x) - valueOf(this, y))[0]; a.late = 0; if (b) { a.loan = Math.max(0, a.loan - valueOf(this, b)); this.log(`O banco tomou ${this.nameOf(b).toLowerCase()} de ${p.name} por dívida.`, "bad"); if (b.biz) shut(this, b); b.owner = "town"; b.rentOut = undefined; } else a.loan *= 0.5; }
+    }
     for (const p of this.adults()) if (p.loan > 0) {
       p.loan *= 1.003; const due = Math.max(0.5, p.loan * 0.015); const q = Math.min(p.loan, p.money > 60 * this.unit ? p.loan * 0.1 : Math.min(due, p.money * 0.6)); p.loan -= q; p.money -= q; this.gov.collect(q); p.behind = q < due * 0.5 ? (p.behind || 0) + 1 : 0; if (p.loan < 0.5) p.loan = 0;
       if (p.behind > 9) { const b = this.buildings.filter((x) => x.owner === p.id).sort((x, y) => valueOf(this, x) - valueOf(this, y))[0]; if (b) { if (b.biz) shut(this, b); b.owner = "town"; b.rentOut = undefined; p.loan = Math.max(0, p.loan - valueOf(this, b)); this.log(`O banco tomou um imóvel de ${p.name} por dívida.`, "bad"); } else p.loan *= 0.5; p.behind = 0; p.joy -= 10; }
@@ -129,7 +137,7 @@ export class City extends Society {
     const v = this.gov; const u = this.unit; v.income += (v.incomeToday - v.income) * 0.2; v.incomeToday = 0; v.spent += (v.spentToday - v.spent) * 0.2; v.spentToday = 0; if (!v.custom) v.tax = 0.1;
     for (const p of this.people) { if (!p.you && p.money > 45 * u) { const q = (p.money - 45 * u) * 0.01; p.money -= q; v.collect(q); p.rep += q / u / 6; } if (v.aid && !p.you && p.age >= ADULT && p.money < u * 0.25) p.money += v.pay(u * (p.job?.role ? 0.15 : 0.35)); }
     for (const b of this.buildings) if (b.owner !== "town" && b.land) { const o = this.person(b.owner); const q = o ? Math.min(o.money, this.zoneLand(b) * 0.0012) : 0; if (q) { o.money -= q; v.collect(q); if (o.you) this.finance("IPTU", -q, o); } }
-    for (const p of this.people) if (p.bank) { const a = p.bank; if (a.deposit > 0) a.deposit += Math.min(a.deposit * 0.003, Math.max(0, v.cash)); if (a.loan > 0) a.loan *= 1.006; }
+    for (const p of this.people) if (p.bank) { const a = p.bank; if (a.deposit > 0) a.deposit += Math.min(a.deposit * 0.003, Math.max(0, v.cash)); }
     if (v.cash < 800) { v.minted += 800 - v.cash; v.cash = 800; } // O que sobra no cofre volta às ruas: metade em renda cidadã, igual para todos.
     if (v.cash > 3500) { const list = this.adults(); const q = v.pay((v.cash - 3500) * 0.35) / Math.max(1, list.length); v.dividend = q; for (const p of list) { p.money += q; if (p.you) this.finance("Renda cidadã", q, p); } } else v.dividend = 0;
     if (this.day % 16 === 0) v.elect();
@@ -142,7 +150,7 @@ export class City extends Society {
   firms() { return this.buildings.filter((b) => b.done && !this.isPublic(b) && (b.biz || !b.lot)); }
   shops() { if (this.shopList && this.shopList.t === this.t) return this.shopList.l; const l = this.buildings.filter(isShop); this.shopList = { t: this.t, l }; return l; }
   workplaces() { return this.buildings.filter((b) => (b.site || b.biz || b.pub || !b.lot) && slotCount(this, b) && !(b.site && b.till < 1)); }
-  makers(id) { return this.buildings.filter((b) => (!isShop(b) || b.machines?.length) && have(b.stock, id) > 0.05 && !b.site && (b.recipe ? !Object.keys(RECIPES.find((r) => r.id === b.recipe).in).includes(id) : (b.machines || []).every((o) => !(RECIPES.find((r) => r.id === o.recipe)?.in[id])))); }
+  makers(id) { return this.buildings.filter((b) => (!isShop(b) || b.machines?.length || b.biz.kind === "depot") && have(b.stock, id) > 0.05 && !b.site && (b.recipe ? !Object.keys(RECIPES.find((r) => r.id === b.recipe).in).includes(id) : (b.machines || []).every((o) => !(RECIPES.find((r) => r.id === o.recipe)?.in[id])))); }
   wageFor(b, p, q) { return (b.wage || this.wageAvg) * (1 + 0.06 * levelOf(p.xp[q?.prof])) * (q?.role === "gerente" ? 1.4 : 1); }
   leaseOf(b) { return b.lease ?? Math.max(1, (valueOf(this, b) + this.zoneLand(b)) / 190); }
   startBiz(b, kind, boss) {
@@ -184,7 +192,7 @@ export class City extends Society {
     if (b.site) return `Obra: ${{ home: "casa nova", extend: "ampliação", restyle: "reforma", work: KIND(b.site.biz)?.name || "comércio" }[b.site.what] || "imóvel"}`;
     if (b.biz) { if (b.biz.name) return b.biz.name; const o = this.person(this.bossId(b)); return `${KIND(b.biz.kind).name}${o ? ` ${o.you ? "de " + o.name : o.family}` : ""}`; }
     if (b.use) return b.area ? `Ponto vago (${KIND(b.last)?.name || "comércio"})` : `Terreno: ${this.zoneName(b)}`; if (!b.area) return `Terreno em ${this.zoneName(b)}`;
-    const o = this.person(b.owner); return o ? (o.you ? "Sua casa" : `Casa de ${o.name} ${o.family}`) : b.beds > 3 ? "Pensão" : "Casa para alugar";
+    const o = this.person(b.owner); return o ? (o.id === this.youId ? "Sua casa" : `Casa de ${o.name} ${o.family}`) : b.beds > 3 ? "Pensão" : "Casa para alugar";
   }
   signOf(b) { if (b.pub) return { sign: { hall: "grain", school: "book", clinic: "medicine" }[b.pub], awning: "#4f7a8a" }; if (!b.biz) return null; const k = KIND(b.biz.kind); const c = ["#a5473a", "#3d7a5a", "#3f5f9a", "#b0762c", "#7a4a86", "#2f7f86"]; return { sign: k.sign, awning: SHOPS[b.biz.kind] ? c[b.id % c.length] : null }; }
   labelOf(o, b) { const d = FURNITURE[o.type]; if (d.cap && o.item && o.n > 0.05) return `${ITEMS[o.item].name} (${d.name.toLowerCase()})`; if (o.broken) return `${d.name}: quebrada`; return null; }

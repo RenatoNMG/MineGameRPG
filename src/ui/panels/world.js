@@ -2,12 +2,18 @@ import { TECHS } from "../../data/techs.js";
 import { ERAS, eraOf } from "../../data/eras.js";
 import { BUILDINGS } from "../../data/buildings.js";
 import { ITEMS } from "../../data/items.js";
+import { FURNITURE } from "../../data/furniture.js";
+import { KIND } from "../../data/companies.js";
 import { COMMUNITIES, HOME_XY } from "../../data/communities.js";
 import { PROFESSIONS, levelOf } from "../../data/professions.js";
 import { TRAITS } from "../../data/people.js";
 import { have } from "../../sim/bag.js";
 import { eraProgress, available } from "../../sim/Growth.js";
-import { groupColor } from "../../rendering/Ground.js";
+import { groupColor, ZONE_COLORS } from "../../rendering/Ground.js";
+import { CLASSES, ROLES } from "../../data/companies.js";
+import { cbtn } from "./cityPlaces.js";
+import { hobbyOf, styleOf } from "../../city/Homes.js";
+import { STYLES } from "../../city/Plan.js";
 import { icon, face, btn, meter, stat, num, qty, esc } from "../html.js";
 
 /* PAINÉIS DO MUNDO — descobertas, população, sociedade, governo e mapa. */
@@ -16,21 +22,22 @@ export function tech(g) {
   const say = s.gov.youRule || s.you.rep >= 20;
   const left = goal ? Math.max(0, goal.cost - s.knowledge) : 0;
   return `<p class="purse">Conhecimento: ${num(s.knowledge)} (+${num(s.studyRate, 1)} por dia)${goal ? ` · buscando <b>${goal.name}</b>${meter(s.knowledge / goal.cost)}${left ? `faltam cerca de ${Math.ceil(left / Math.max(0.5, s.studyRate))} dias` : ""}` : " · nada novo ao alcance desta era"}</p>
-    <p class="hint">${say ? "O conselho segue sua escolha: clique em uma descoberta disponível para priorizá-la." : `O conselho escolhe o que buscar. Com 20 de prestígio (você tem ${num(s.you.rep)}), sua opinião passa a valer.`} Estude, junto à fogueira ou em Personagem, para acelerar.</p>
+    <p class="hint">${say ? "O conselho segue sua escolha: clique em uma descoberta disponível para priorizá-la." : `O conselho escolhe o que buscar. Com 20 de prestígio (você tem ${num(s.you.rep)}), sua opinião passa a valer.`} Estude ${s.city ? "na escola" : "junto à fogueira"} ou em Personagem para acelerar.</p>
     <div class="tree">${ERAS.map((e) => `<section class="${e.n > s.era ? "later" : ""}" style="--accent:${e.accent}"><h3>${e.name}</h3>${TECHS.filter((t) => t.era === e.n).map((t) => { const known = s.techs.has(t.id); const can = open.has(t.id); return `<button class="tech ${known ? "known" : can ? "can" : ""}${t.id === s.goal ? " goal" : ""}" data-do="goal" data-id="${t.id}" ${can && say ? "" : 'aria-disabled="true"'}><b>${t.name}</b><small>${known ? "Descoberto" : `${num(t.cost)} de conhecimento`}</small><span>${t.desc}</span>${t.req.length && !known ? `<em>Depende de ${t.req.map((r) => TECHS.find((x) => x.id === r).name).join(" e ")}</em>` : ""}</button>`; }).join("")}</section>`).join("")}</div>`;
 }
 
 export function people(g, ui) {
   const s = g.s; const sort = ui.sort || "name";
-  const doing = (p) => { if (p.age < 14) return "Criança"; const b = s.building(p.job?.b); return p.job?.rest ? "Convive e troca ideias" : p.job?.site ? "Em obra" : b ? BUILDINGS[b.type].name : p.job?.item ? `Busca ${ITEMS[p.job.item].name.toLowerCase()}` : "Procurando trabalho"; };
+  const doing = (p) => { if (p.age < 14) return "Criança"; const b = s.building(p.job?.b); if (s.city) return p.you ? "Outro jogador" : p.job?.role ? `${ROLES[p.job.role]}, ${s.nameOf(b)}` : p.job?.item ? "Vive de bicos" : p.age > 66 ? "Aposentado" : "Procurando emprego"; return p.job?.rest ? "Convive e troca ideias" : p.job?.site ? "Em obra" : b ? BUILDINGS[b.type].name : p.job?.item ? `Busca ${ITEMS[p.job.item].name.toLowerCase()}` : "Procurando trabalho"; };
   const key = { name: (a, b) => a.name.localeCompare(b.name), age: (a, b) => b.age - a.age, money: (a, b) => b.money - a.money, joy: (a, b) => a.joy - b.joy, rel: (a, b) => (b.rel[s.youId] || 0) - (a.rel[s.youId] || 0) }[sort];
-  const list = s.people.filter((p) => !p.you).sort(key); const kids = s.people.filter((p) => p.age < 14).length; const old = s.people.filter((p) => p.age > 60).length;
-  return `<div class="stats">${stat("Habitantes", s.people.length, `${kids} crianças, ${old} idosos`)}${stat("Moradia", `${s.people.filter((p) => p.home != null).length} de ${s.people.length}`, `${s.capacity()} lugares`)}${stat("Alegria", num(s.avgJoy) + "%")}${stat("Com fome", num(s.hungry * 100) + "%")}</div>
+  const list = s.people.filter((p) => p.id !== s.youId).sort(key); const kids = s.people.filter((p) => p.age < 14).length; const old = s.people.filter((p) => p.age > 60).length;
+  return `<div class="stats">${stat("Habitantes", s.people.length, `${kids} crianças, ${old} idosos`)}${stat("Moradia", `${s.people.filter((p) => p.home != null).length} de ${s.people.length}`, `${s.city ? s.buildings.reduce((n, b) => n + (b.beds || 0), 0) : s.capacity()} lugares`)}${stat("Alegria", num(s.avgJoy) + "%")}${stat("Com fome", num(s.hungry * 100) + "%")}</div>
     <div class="filters">${[["name", "Nome"], ["age", "Idade"], ["money", "Dinheiro"], ["joy", "Menos felizes"], ["rel", "Amizade"]].map(([k, n]) => btn(n, "sort", { id: k }, { cls: k === sort ? "on" : "" })).join("")}</div>
     <table class="folk"><thead><tr><th>Morador</th><th>Idade</th><th>Ofício</th><th>Agora</th><th>Dinheiro</th><th>Alegria</th><th>Amizade</th></tr></thead><tbody>${list.map((p) => `<tr><td><button class="ware" data-do="person" data-id="${p.id}">${face(p, s.era)}<span>${esc(p.name)} ${esc(p.family)}${p.id === s.gov.leader ? " (governa)" : ""}</span></button></td><td>${Math.floor(p.age)}</td><td>${p.age < 14 ? "–" : `${PROFESSIONS[p.prof].name} ${levelOf(p.xp[p.prof])}`}</td><td>${p.sick ? "Doente" : doing(p)}</td><td>${num(p.money)}</td><td>${meter(p.joy / 100, "joy")}</td><td>${meter((p.rel[s.youId] || 0) / 100, "love")}</td></tr>`).join("")}</tbody></table>`;
 }
 
 export function personCard(g, p) {
+  if (g.s.city) return neighbour(g, p);
   const s = g.s; const you = s.you; const mate = s.person(p.partner); const kids = s.people.filter((k) => k.parents.includes(p.id));
   const skills = Object.entries(p.xp).map(([k, v]) => [k, levelOf(v)]).filter((x) => x[1]).sort((a, b) => b[1] - a[1]).slice(0, 3);
   const items = Object.keys(p.inv).filter((id) => p.inv[id] >= 0.1).slice(0, 8);
@@ -42,6 +49,22 @@ export function personCard(g, p) {
     <dt>Carrega</dt><dd>${items.length ? items.map((id) => `<span class="chip" title="${ITEMS[id].name}">${icon(id)}${qty(p.inv[id])}</span>`).join("") : "nada"}</dd><dt>Amizade</dt><dd>${meter((p.rel[you.id] || 0) / 100, "love")} ${num(p.rel[you.id] || 0)}</dd></dl>
     ${near ? `${gifts.length ? `<h4>Presentear</h4><div class="row">${gifts.map((id) => `<button class="slot small" data-do="gift" data-id="${id}" data-p="${p.id}" title="${ITEMS[id].name}" aria-label="Dar ${ITEMS[id].name}">${icon(id)}</button>`).join("")}</div>` : ""}
     <div class="row">${p.age >= 14 ? btn("Contratar", "hire", { p: p.id }) : ""}${!you.partner && !p.partner && p.age >= 18 ? btn("Formar família", "propose", { p: p.id }, { off: (p.rel[you.id] || 0) < 65, why: "Precisa de 65 de amizade" }) : ""}</div>` : ""}` };
+}
+
+/** Morador da Cidade: classe, emprego, casa, gosto e carreira. */
+function neighbour(g, p) {
+  const s = g.s; const you = s.you; const near = Math.hypot(p.x - you.x, p.y - you.y) < 110; const mate = s.person(p.partner); const kids = s.people.filter((k) => k.parents.includes(p.id)); const b = s.building(p.job?.b); const home = s.building(p.home); const rel = p.rel[you.id] || 0;
+  const firms = s.buildings.filter((x) => (x.biz || !x.lot) && s.bossId(x) === p.id); const gifts = Object.keys(you.inv).filter((id) => you.inv[id] >= 0.98 && (ITEMS[id].food || ITEMS[id].cat === "good" || ITEMS[id].tool)).slice(0, 8); const child = p.age < 14;
+  return { title: `${p.name} ${p.family}`, sub: `${Math.floor(p.age)} anos · ${CLASSES[p.cls || 0].name}${p.you ? " · outro jogador" : ` · ${TRAITS[p.trait].name.toLowerCase()}`}`, face: face(p, s.era), html: `${near ? (p.you ? "" : `<p class="speech">“${citySpeech(g, p)}”</p>`) : '<p class="hint">Chegue perto para conversar.</p>'}
+    <dl class="facts">${child ? "" : `<dt>Trabalho</dt><dd>${b ? `${ROLES[p.job.role] || "Equipe"} em ${esc(s.nameOf(b))}, ${num(s.wageFor(b, p, { prof: p.prof, role: p.job.role }), 1)} por hora` : firms.length ? "administra os negócios" : p.job?.item ? "vive de catar e vender" : "procura emprego"}</dd>`}${firms.length ? `<dt>Dono de</dt><dd>${firms.map((x) => esc(s.nameOf(x))).join(", ")}</dd>` : ""}<dt>Dinheiro</dt><dd>${g.coins(p.money)}, ganha ${g.coins(p.income)} por dia${p.loan > 1 ? `, deve ${g.coins(p.loan)}` : ""}</dd><dt>Mora em</dt><dd>${home ? `${esc(s.nameOf(home))}, ${s.zoneName(home)}` : "lugar nenhum"}</dd><dt>Família</dt><dd>${mate ? esc(mate.name) : "sem companheiro"}${kids.length ? `, ${kids.length} ${kids.length > 1 ? "filhos" : "filho"}` : ""}</dd>${child || p.you ? "" : `<dt>Gosta de</dt><dd>${HOBBIES[hobbyOf(p)] || hobbyOf(p)} e casa em estilo ${STYLES[styleOf(p)].name}${p.saving ? `. Junta para comprar: ${FURNITURE[p.saving].name.toLowerCase()}` : ""}</dd>`}<dt>Alegria</dt><dd>${meter(p.joy / 100, "joy")}</dd><dt>Amizade</dt><dd>${meter(rel / 100, "love")} ${num(rel)}</dd></dl>
+    ${p.career?.length ? `<h4>Empregos anteriores</h4><ul class="plain wide">${[...p.career].reverse().slice(0, 4).map((c) => `<li><span>${c.role} em ${esc(c.name)}</span><small>${c.why}</small></li>`).join("")}</ul>` : ""}
+    ${near ? `${gifts.length ? `<h4>Dar um item</h4><div class="row">${gifts.map((id) => `<button class="slot small" data-do="gift" data-id="${id}" data-p="${p.id}" title="${ITEMS[id].name}" aria-label="Dar ${ITEMS[id].name}">${icon(id)}</button>`).join("")}</div>` : ""}<div class="row">${[5, 20, 100].map((n) => cbtn(`Dar ${n}`, "giveMoney", { p: p.id, n }, { off: you.money < n })).join("")}${!child && !p.you ? btn("Contratar", "hire", { p: p.id }) : ""}${!you.partner && !p.partner && p.age >= 18 && !p.you ? btn("Formar família", "propose", { p: p.id }, { off: rel < 65, why: "Precisa de 65 de amizade" }) : ""}</div>` : ""}` };
+}
+const HOBBIES = { tv: "televisão", leitura: "ler", jogos: "videogame", musica: "música", computador: "computador", arte: "arte" };
+function citySpeech(g, p) {
+  const s = g.s; if (p.age < 14) return ["Hoje tem aula? Tomara que não.", "Quero ser dona de uma loja de doces.", "Meu pai disse que a fábrica paga bem."][p.id % 3]; if (p.food < 25) return "Não como direito desde ontem. Você teria algo?"; if (p.sick) return "Estou doente e a farmácia vive sem remédio."; if (p.home == null) return "Perdi o quarto na pensão. A praça é fria à noite.";
+  const b = s.building(p.job?.b); const miss = Object.entries(s.unmet).sort((x, y) => y[1] - x[1])[0]; const top = s.demandByKind()[0]?.[0];
+  const lines = [b && p.unpaid && `Não me pagaram ontem. Se continuar assim, saio de ${s.nameOf(b)}.`, b && !p.unpaid && `Trabalho em ${s.nameOf(b)}. ${p.joy > 60 ? "Dá para viver bem." : "Paga as contas, e só."}`, !b && p.age < 67 && "Olho os classificados todo dia. Está difícil.", miss && miss[1] > 0.4 && `Rodei a cidade atrás de ${ITEMS[miss[0]].name.toLowerCase()} e não achei.`, top && s.people.length > 30 && `Alguém devia abrir ${KIND(top).name.toLowerCase()} por aqui.`, p.saving && `Estou juntando para comprar ${FURNITURE[p.saving].name.toLowerCase()}.`, p.cls >= 5 && "Quem tem empresa bem cuidada dorme tranquilo.", p.cls <= 1 && "O aluguel come metade do que ganho."].filter(Boolean); return lines[(p.id + s.day) % lines.length] || "Bom dia!";
 }
 
 function speech(g, p) {
@@ -85,7 +108,7 @@ export function map(g, ui) {
   const mine = Object.keys(p.inv).filter((id) => p.inv[id] >= 0.98);
   const gain = Object.entries(plan).reduce((n, [id, q]) => n + t.price(sel, id) * 0.94 * q, 0); const cost = Object.entries(want).reduce((n, [id, q]) => n + t.price(sel, id) * 1.06 * q, 0);
   const pos = (x, y) => `left:${x * 100}%;top:${y * 100}%`;
-  return `<div class="two wide-left"><div><h3>Vale de Eldor</h3><canvas id="bigmap" width="416" height="312" aria-label="Mapa do vale"></canvas><p class="legend">${["Moradia", "Campo", "Produção", "Comércio", "Público"].map((k) => `<span><i style="background:${groupColor(k)}"></i>${k}</span>`).join("")}<span><i style="background:#fff"></i>Você</span></p></div>
+  return `<div class="two wide-left"><div><h3>${s.city ? "Cidade" : "Vale"} de Eldor</h3><canvas id="bigmap" width="416" height="312" aria-label="Mapa do vale"></canvas><p class="legend">${s.city ? ZONE_COLORS.map(([k, n]) => `<span><i style="background:${k}"></i>${n}</span>`).join("") : ["Moradia", "Campo", "Produção", "Comércio", "Público"].map((k) => `<span><i style="background:${groupColor(k)}"></i>${k}</span>`).join("")}<span><i style="background:#fff"></i>Você</span></p></div>
     <div><h3>Comunidades vizinhas</h3><div class="region">${`<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="river" d="M66 0 C62 26 74 40 70 62 S 78 88 74 100"/>${COMMUNITIES.map((c) => `<path d="M${HOME_XY.x * 100} ${HOME_XY.y * 100} L${c.x * 100} ${c.y * 100}"/>`).join("")}</svg>`}<span class="pin home" style="${pos(HOME_XY.x, HOME_XY.y)}">${eraOf(s.era).place} de Eldor</span>${COMMUNITIES.map((c) => btn(c.name, "place-sel", { id: c.id }, { cls: `pin${c.id === sel.id ? " on" : ""}` }).replace("<button", `<button style="${pos(c.x, c.y)}"`)).join("")}${t.caravans.map((c) => { const to = t.def(c.place); const half = (c.back - c.from) / 2; const k = 1 - Math.abs((s.t - c.from) / half - 1); return `<span class="dot" title="Caravana" style="${pos(HOME_XY.x + (to.x - HOME_XY.x) * k, HOME_XY.y + (to.y - HOME_XY.y) * k)}"></span>`; }).join("")}</div>
     <p><b>${d.name}</b>: ${d.desc} ${num(sel.pop)} habitantes, ${num(t.days(sel.id), 1)} dia${t.days(sel.id) > 1 ? "s" : ""} de viagem ida e volta.</p><p class="hint">Tem de sobra: ${Object.keys(d.cheap).filter((id) => s.canMake(id)).map((id) => ITEMS[id].name.toLowerCase()).join(", ")}. Paga bem por: ${Object.keys(d.dear).filter((id) => s.canMake(id)).map((id) => ITEMS[id].name.toLowerCase()).join(", ")}.</p></div></div>
     <h3>Montar caravana</h3>${t.open ? `<div class="two"><div><h4>Levar para vender</h4>${mine.length ? mine.map((id) => load(g, sel, id, plan[id] || 0, "cargo", `paga ${num(t.price(sel, id) * 0.94, 1)}, aqui ${num(s.market.price(id), 1)}`)).join("") : '<p class="none">Sua mochila não tem unidades inteiras.</p>'}</div><div><h4>Encomendar</h4>${Object.keys(d.cheap).filter((id) => s.canMake(id)).map((id) => load(g, sel, id, want[id] || 0, "order", `custa ${num(t.price(sel, id) * 1.06, 1)}, aqui ${num(s.market.price(id), 1)}`)).join("")}</div></div><div class="row"><span>Venda estimada ${num(gain)}, compras ${num(cost)}.</span>${btn("Enviar caravana", "caravan", {}, { cls: "primary" })}</div>` : '<p class="none">Descubra Caravanas, na Era Artesanal, para negociar com os vizinhos.</p>'}`;

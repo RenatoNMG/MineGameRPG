@@ -82,6 +82,8 @@ export function accepts(s, p, b) {
 /** Uma vez por dia: pedidos de demissão, procura e trocas. */
 export function jobMarket(s) {
   const list = s.adults().filter((p) => !p.you).sort(() => s.rnd() - 0.5);
+  // Enquanto um jogador procura emprego, três vagas simples esperam por ele.
+  const easy = (b) => !(slotsOf(s, b)[b.workers.length]?.level > 0) && !b.site; const keep = s.people.some((p) => p.you && !p.away && !p.job?.role) || !s.people.some((p) => p.you) && s.t < 8 ? 3 : 0;
   for (const p of list) {
     const b = s.building(p.job?.b);
     if (p.job && p.job.b != null && !b) p.job = null;
@@ -92,6 +94,7 @@ export function jobMarket(s) {
     if (working && (p.id + s.day) % 6) continue; // Quem tem emprego olha os classificados de vez em quando.
     let best = null; let bv = working ? appeal(s, p, working) * 1.18 : 0.35 * s.unit * (p.home == null ? 0.4 : 1);
     for (const x of s.workplaces()) { if (x === working || openings(s, x) < 1 || accepts(s, p, x)) continue; const v = appeal(s, p, x); if (v > bv) { bv = v; best = x; } }
+    if (best && keep && easy(best) && s.workplaces().reduce((n, x) => n + (easy(x) ? openings(s, x) : 0), 0) <= keep) best = null;
     if (best) hire(s, p, best);
     else if (!p.job) { p.idleDays = (p.idleDays || 0) + 1; const pick = ["wood", "berry", "herb", "fiber", "stone", "clay", "meat"]; p.job = { item: pick[Math.floor(s.rnd() * pick.length)] }; s.gatherers[p.job.item] = (s.gatherers[p.job.item] || 0) + 1; p.prof = "coletor"; } else if (p.job.item) { p.idleDays = (p.idleDays || 0) + 1; if (s.rnd() < 0.3) { s.gatherers[p.job.item]--; p.job = null; } }
   }

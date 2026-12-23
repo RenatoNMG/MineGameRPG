@@ -6,6 +6,7 @@ import { sleepRate } from "../../sim/Needs.js";
 import { have } from "../../sim/bag.js";
 import { lives, larder } from "../../play/furnishing.js";
 import { furnUrl } from "../../rendering/Furniture.js";
+import { firmFurniture } from "./cityPlaces.js";
 import { icon, btn, num, qty, esc, meter, needs } from "../html.js";
 
 /* IMÓVEIS DE PEÇAS — a ficha do lugar, a janela de cada móvel e a barra do modo obra. */
@@ -44,9 +45,9 @@ export function furnitureCard(g, o) {
       rows.push(...Object.keys(you.inv).filter((id) => ITEMS[id].food && have(you.inv, id) >= 0.1).map((id) => act(`${icon(id)}Guardar ${qty(you.inv[id])}`, "keep", { id })));
     }
   }
-  if (d.machine) rows.push(btn("Fabricar aqui", "open", { id: "craft" }, { cls: "primary" }));
-  if (!home && !d.machine && !s.furnitureUse) notes.push("Isto é de outra pessoa.");
-  const more = s.furnitureCard?.(g, o, b, act) || "";
+  if (d.machine && (!b.biz || s.bossId(b) === you.id)) rows.push(btn("Fabricar para mim", "open", { id: "craft" }, { cls: "primary" }));
+  if (!home && !d.machine && !b.biz && !b.pub) notes.push("Isto é de outra pessoa.");
+  const more = s.city ? firmFurniture(g, o, b) : "";
   const wear = o.wear > 0.05 ? `<p class="hint">Conservação: ${num((1 - o.wear) * 100)}%</p>` : "";
   return { title: d.name, sub: s.nameOf?.(b) || BUILDINGS[b.type].name, face: furnPic(o.type), html: `${notes.map((t) => `<p class="hint">${t}</p>`).join("")}${wear}<div class="row">${rows.join("")}</div>${more}` };
 }

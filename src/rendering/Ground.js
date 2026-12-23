@@ -81,6 +81,8 @@ export function paintTile(ctx, world, col, r, season) {
 const MAP = { [T.GRASS]: "#3f6843", [T.DARK]: "#38603e", [T.FLOWER]: "#4a734b", [T.PATH]: "#a08e66", [T.WATER]: "#3d84a8", [T.SAND]: "#b39d6d", [T.ROAD]: "#b9bab2", [T.ROCK]: "#2b2632" };
 const GROUPS = { Moradia: "#e2a06a", Campo: "#c9b64c", "Produção": "#d8705a", "Comércio": "#f0d06a", "Público": "#7fc4e0" };
 const NODES = { tree: "#24442d", rock: "#8d918a", copper: "#4fae8d", iron: "#e08a4c", coal: "#1d1b21", crystal: "#8ee6ff" };
+export const ZONE = { ind: "#8f8a94", shop: "#d9a441", pub: "#5f9ac0", poor: "#a5745a", work: "#c79a6a", mid: "#7fb06a", rich: "#c9a0d6" };
+export const ZONE_COLORS = [[ZONE.poor, "Vila Baixa"], [ZONE.work, "Operários"], [ZONE.mid, "Jardim do Vale"], [ZONE.rich, "Alto da Serra"], [ZONE.shop, "Comércio"], [ZONE.ind, "Indústria"], [ZONE.pub, "Público"]];
 export const groupColor = (g) => GROUPS[g];
 export function paintMinimap(world, buildings, defs) {
   const c = document.createElement("canvas");
@@ -88,6 +90,6 @@ export function paintMinimap(world, buildings, defs) {
   const x = c.getContext("2d");
   for (let r = 0; r < world.rows; r++) for (let q = 0; q < world.cols; q++) { x.fillStyle = MAP[world.tile(q, r)]; x.fillRect(q, r, 1, 1); }
   for (const o of world.objects) if (NODES[o.type]) { x.fillStyle = NODES[o.type]; x.fillRect(Math.floor(o.x / 32), Math.floor((o.y - 6) / 32), 1, 1); }
-  for (const b of buildings) { const d = defs[b.type]; const z = sizeOf(b); if (b.lot) { x.fillStyle = b.area ? GROUPS[d.group] || "#c9b48a" : "#8b8a5a"; if (!b.area) { x.globalAlpha = 0.45; x.fillRect(b.c, b.r, z.w, z.h); x.globalAlpha = 1; } else for (let r = 0; r < z.h; r++) for (let q = 0; q < z.w; q++) { const k = world.st.key(b.c + q, b.r + r); if (world.st.wall[k] || world.st.room[k]) x.fillRect(b.c + q, b.r + r, 1, 1); } continue; } x.fillStyle = b.done ? GROUPS[d.group] : "#8a8a80"; x.fillRect(b.c, b.r, z.w, z.h); }
+  for (const b of buildings) { const d = defs[b.type]; const z = sizeOf(b); if (b.lot) { x.fillStyle = ZONE[b.zone] || (b.area ? GROUPS[d.group] || "#c9b48a" : "#8b8a5a"); if (!b.area) { x.globalAlpha = 0.45; x.fillRect(b.c, b.r, z.w, z.h); x.globalAlpha = 1; } else for (let r = 0; r < z.h; r++) for (let q = 0; q < z.w; q++) { const k = world.st.key(b.c + q, b.r + r); if (world.st.wall[k] || world.st.room[k]) x.fillRect(b.c + q, b.r + r, 1, 1); } continue; } x.fillStyle = b.done ? GROUPS[d.group] : "#8a8a80"; x.fillRect(b.c, b.r, z.w, z.h); }
   return c;
 }

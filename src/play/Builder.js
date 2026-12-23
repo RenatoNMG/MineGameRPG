@@ -5,6 +5,7 @@ import { FURNITURE, FURN_CATS } from "../data/furniture.js";
 import { DOOR, WINDOW } from "../world/Structure.js";
 import { pieceCost, payGoods, refund, lay, goodsPrice, furniturePrice, canGet } from "../sim/Property.js";
 import { put, total } from "../sim/bag.js";
+import { assign } from "../city/Work.js";
 
 /*
  * MODO OBRA — o jogador constrói tile a tile dentro do próprio imóvel.
@@ -71,7 +72,7 @@ export class Builder {
   setTab(id) { this.tab = id; this.anchor = null; if (this.carry) this.drop(); this.refresh(); }
   choose(id) { this.pick[this.tab] = id; this.refresh(); }
   refresh() { this.seat.ui.tools(this); }
-  close() { const { seat } = this; if (this.carry) this.drop(); this.settle(); seat.builder = null; seat.ui.tools(null); const w = this.s.world; Object.assign(seat.you, w.freeSpot(seat.you.x, seat.you.y)); }
+  close() { const { seat } = this; if (this.carry) this.drop(); this.settle(); seat.builder = null; seat.ui.tools(null); if (this.s.city && this.b.workers.length) assign(this.s, this.b); const w = this.s.world; Object.assign(seat.you, w.freeSpot(seat.you.x, seat.you.y)); }
 
   /* ---------- Aplicar ---------- */
   pay(goods, mult = 1) {

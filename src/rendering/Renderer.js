@@ -14,6 +14,7 @@ import { human, object, stump } from "./Sprites.js";
 import { paintGround, paintTile, paintMinimap } from "./Ground.js";
 import { drawBuilding, buildingSprite, chimneys, lit } from "./Buildings.js";
 
+const ICON = { atendente: "jewel", cozinheiro: "meal", operario: "toolIron", gerente: "book", construtor: "toolStone", professor: "book", saude: "medicine", servidor: "book" };
 /* RENDER — só lê o estado. Ordem: chão, objetos por profundidade, fumaça, luz, clima, textos. */
 const cart = () => cached("cart", () => sprite(26, 17, (p) => { p(2, 5, 15, 7, "#8d5f35"); p(2, 5, 15, 1, "#c79a5c"); p.oval(9, 4, 7, 4, "#e6dcc0"); p.oval(5, 13, 3, 3, "#5f3d22"); p.oval(14, 13, 3, 3, "#5f3d22"); p(17, 9, 3, 1, "#5f3d22"); p(19, 6, 6, 5, "#7a5a42"); p(23, 3, 3, 4, "#7a5a42"); p(19, 11, 1, 4, "#4a362a"); p(23, 11, 1, 4, "#4a362a"); }));
 
@@ -91,7 +92,7 @@ export class Renderer {
     for (const o of world.objects) if (seen(o)) list.push([o.b && BUILDINGS[o.b.type].flat ? o.y - 60 : o.type === "shoal" ? -1 : o.y, () => this.object(o, game, t)]);
     this.lots(game, list, v);
     for (const p of s.people) {
-      if (!seen(p) || p === you) continue;
+      if (!seen(p) || p === you || p.away) continue;
       const k = world.st.key(Math.floor(p.x / TILE), Math.floor((p.y - 2) / TILE));
       if (world.st.room[k]) { if (!this.openAt(k)) continue; } else if (p.asleep && p.home != null && !p.pose) continue; // Dormindo dentro de casa.
       list.push([p.y, () => this.person(p, game, t)]);
@@ -195,6 +196,7 @@ export class Renderer {
   workIcon(s, p) {
     if (p.job.item) return p.job.item;
     if (p.job.site) return "toolStone";
+    if (p.job.role && ICON[p.job.role]) return ICON[p.job.role];
     const r = recipeById[s.building(p.job.b)?.recipe];
     return r ? Object.keys(r.out)[0] : "book";
   }
@@ -212,6 +214,8 @@ export class Renderer {
     this.shadow(p.x, p.y, 11);
     ctx.strokeStyle = eraOf(s.era).accent; ctx.lineWidth = 1.5; ctx.globalAlpha = 0.8; ctx.beginPath(); ctx.ellipse(p.x, p.y, 14, 6, 0, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
     stamp(ctx, human(Object.values(L).join(), L, p.dir, game.moving ? Math.floor(t * 9) : 0), p.x, p.y, { flip: p.dir === "left" });
+    const m = s.building(p.mark); // Seta até o lugar marcado.
+    if (m) { const z = sizeOf(m); const x = (m.c + z.w / 2) * TILE; const y = (m.r + z.h) * TILE; if (Math.hypot(x - p.x, y - p.y) > 130) { const a = Math.atan2(y - p.y, x - p.x); ctx.save(); ctx.translate(Math.round(p.x + Math.cos(a) * 46), Math.round(p.y - 16 + Math.sin(a) * 34)); ctx.rotate(a); ctx.fillStyle = "#15120f"; ctx.beginPath(); ctx.moveTo(13, 0); ctx.lineTo(-8, -10); ctx.lineTo(-8, 10); ctx.fill(); ctx.fillStyle = "#ffd23f"; ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(-6, -7); ctx.lineTo(-6, 7); ctx.fill(); ctx.restore(); } }
     if (game.swingT > 0) this.swing(p, game.swingIcon, (0.34 - game.swingT) * 3);
   }
 
@@ -328,7 +332,7 @@ export class Renderer {
     const { s, focus } = game;
     const you = s.you;
     for (const p of s.people) {
-      if (p === you || (p.asleep && p.home != null)) continue;
+      if (p === you || p.away || (p.asleep && p.home != null)) continue;
       const near = you && Math.hypot(p.x - you.x, p.y - you.y) < 95;
       const h = p.age < 14 ? 36 : 54;
       if (p.sick) this.text("✚", p.x, p.y - h - 12, "#8fe0a0", 15); else if (p.food < 12) this.text("!", p.x, p.y - h - 12, "#ff9a70", 17);

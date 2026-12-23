@@ -48,7 +48,7 @@ export class Actions {
       const v = d + bias - (dx * f[0] + dy * f[1] > 0 ? 14 : 0);
       if (v < bd) { bd = v; best = make(); }
     };
-    for (const p of s.people) if (!p.you && !(p.asleep && p.home != null) && p.age >= 5) offer(p.x, p.y, 40, () => ({ person: p, x: p.x, y: p.y - 56, label: `Falar com ${p.name}` }), 10);
+    for (const p of s.people) if (p !== you && !p.away && !(p.asleep && p.home != null) && p.age >= 5) offer(p.x, p.y, 40, () => ({ person: p, x: p.x, y: p.y - 56, label: `Falar com ${p.name}` }), 10);
     this.focusLot(offer);
     for (const b of s.buildings) {
       if (b.lot) continue;
@@ -65,7 +65,7 @@ export class Actions {
       });
     }
     const { center: c } = world;
-    offer((c.c + 0.5) * TILE, (c.r + 0.8) * TILE, 62, () => ({ fire: true, x: (c.c + 0.5) * TILE, y: c.r * TILE - 22, label: s.count("market") || s.count("hall") ? "Fogueira" : "Fogueira e mercado" }), 14);
+    if (!s.city) offer((c.c + 0.5) * TILE, (c.r + 0.8) * TILE, 62, () => ({ fire: true, x: (c.c + 0.5) * TILE, y: c.r * TILE - 22, label: s.count("market") || s.count("hall") ? "Fogueira" : "Fogueira e mercado" }), 14);
     return best;
   }
   /** Dentro de um imóvel de peças: móveis ao alcance; na porta ou no terreno vazio, o próprio imóvel. */

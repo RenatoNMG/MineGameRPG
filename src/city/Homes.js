@@ -65,7 +65,7 @@ export function housingDaily(s) {
 }
 export function rentsDaily(s) {
   for (const p of s.adults()) {
-    const b = s.building(p.home); if (!b) continue; const mate = s.person(p.partner); const mine = b.owner === p.id || mate?.id === b.owner;
+    const b = s.building(p.home); if (!b || p.away) continue; const mate = s.person(p.partner); const mine = b.owner === p.id || mate?.id === b.owner;
     const light = ((b.furn || []).reduce((n, o) => n + (o.indoor ? FURNITURE[o.type].watts || 0 : 0), 0) * 0.22 * (s.grid ? 1 : 1.6)) / Math.max(1, s.adultsIn(b)); const rent = mine ? 0 : rentOf(s, b) * (1 + 0.5 * familyOf(s, p).filter((q) => q.age < ADULT).length); const due = rent + light; const q = Math.min(due, p.money); p.money -= q;
     if (p.you) { if (rent) s.finance("Aluguel pago", -Math.min(q, rent), p); if (q > rent) s.finance("Energia", -(q - rent), p); }
     if (rent) s.pay(b.owner, Math.min(q, rent), "Aluguéis"); if (q > rent) s.gov.collect(q - rent);
@@ -130,6 +130,8 @@ export function ventures(s) {
   const folk = s.adults().filter((p) => !p.you && p.age > 21 && p.age < 60 && (p.failed == null || s.day - p.failed > 20) && companiesList(s, p).every((b) => profitAvg(b) > 0) && companiesList(s, p).length < 1 + Math.floor((p.cls || 0) / 2)).map((p) => [p.money * (p.trait === "ambicioso" ? 2.4 : 1) * (0.7 + s.rnd() * 0.6), p]).sort((a, b) => b[0] - a[0]);
   const p = folk[0]?.[1]; if (!p) return; const def = KIND(kind); const zone = PLANTS[kind] || def.ind ? "ind" : "shop"; const cap = p.money * 0.85 + s.creditOf(p) * 0.8;
   const empty = s.buildings.filter((b) => b.zone === zone && b.use && !b.biz && !b.site && b.area && !s.person(b.owner)?.you && b.tenant == null);
+  // O último lote vago de cada distrito fica reservado: sempre há por onde começar.
+  if (s.buildings.filter((b) => b.zone === zone && b.use && !b.biz && !b.site && b.tenant == null && (b.owner === "town" || b.area)).length < 2) return;
   const same = empty.find((b) => b.last === kind); const start = (b, buy) => { const v = buy ? priceTag(s, b) : 0; const seed = 14 * u; if (v + seed > p.money) s.borrow(p, v + seed - p.money + u); if (p.money < v + seed * 0.7) return false; p.money -= v; if (v) { s.gov.collect(v); b.owner = p.id; } else if (b.owner !== p.id) b.tenant = p.id; const q = Math.min(seed, p.money * 0.8); p.money -= q; b.till += q; s.startBiz(b, kind, p); return true; };
   if (same && cap > 12 * u) { start(same, same.owner === "town" && priceTag(s, same) < p.money * 0.5); return; }
   const land = s.buildings.find((b) => b.zone === zone && b.use && !b.area && !b.site && !b.biz && b.owner === "town" && b.tenant == null) || empty.find((b) => (b.owner === "town" || b.owner === p.id) && s.day - (b.vacantAt || 0) > 12); if (!land) return;

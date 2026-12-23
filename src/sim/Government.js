@@ -63,7 +63,7 @@ export class Government {
     s.log(best.you ? "Você foi eleito para governar!" : `${best.name} foi eleito para governar.`, "gov");
   }
   get youRule() { return !!this.s.you && this.leader === this.s.you.id; }
-  loanLimit() { return Math.round(this.s.wealthOf(this.s.you) * 0.8 + 60 * this.s.market.level); }
+  loanLimit() { if (this.s.city) { const p = this.s.you; return Math.round(Math.max(0, this.s.wealthOf(p) * 0.6) + (p.job?.role ? p.income * 12 : 0)); } return Math.round(this.s.wealthOf(this.s.you) * 0.8 + 60 * this.s.market.level); }
   payroll(b) { return BUILDINGS[b.type].public ? this.s.wageAvg * 1.15 : 0; }
   setTax(v) { this.custom = true; this.tax = clamp(v, 0, 0.35); }
   serialize() { const { s, ...rest } = this; return rest; }

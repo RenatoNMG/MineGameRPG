@@ -5,6 +5,7 @@ import { body, remove, ADULT } from "../sim/People.js";
 import { Camera } from "../rendering/Camera.js";
 import { Renderer } from "../rendering/Renderer.js";
 import { Actions } from "./Actions.js";
+import { CityActions } from "./CityActions.js";
 import { GOALS } from "./goals.js";
 import { BUILDINGS } from "../data/buildings.js";
 import { eraOf } from "../data/eras.js";
@@ -44,7 +45,7 @@ export class Seat {
 
   /** Assume um personagem que já está na sociedade. */
   sit(id) {
-    this.pid = id;
+    this.pid = id; this.act = new (this.s.city ? CityActions : Actions)(this);
     const you = this.you; Object.assign(you, this.s.world.freeSpot(you.x, you.y)); you.hw = 9; you.hh = 6;
     this.particles = []; this.floaters = []; this.buildType = null; this.busy = null; this.builder = null; this.ui.tools(null);
     this.view();
@@ -67,7 +68,7 @@ export class Seat {
   play(dt) {
     const { s, you } = this;
     const hours = this.game.hoursPassed;
-    if (this.act.nearFire()) you.warm = true;
+    if (s.city || this.act.nearFire()) you.warm = true;
     if (this.busy) { this.keepBusy(hours); return; }
     if (hours > 0) body(s, you, hours, false);
     this.checkBody();
@@ -176,11 +177,14 @@ export class Seat {
     if (type === "log") { if (["era", "tech", "gov", "bad", "trade"].includes(d.kind) || (d.kind === "build" && d.text.includes("(sua)"))) this.toast(d.text); this.ui.dirty = true; }
     if (type === "note" && d.p.id === pid) this.toast(d.text);
     if (type === "level" && d.p.id === pid) { this.sfx("level"); this.toast(`${PROFESSIONS[d.prof].name} nível ${d.level}. ${PROFESSIONS[d.prof].perk}`); }
-    if (type === "built") { this.renderer.refreshMinimap(s); this.sfx("build"); if (d.b.owner === pid && BUILDINGS[d.b.type].housing && this.you.home == null) { this.you.home = d.b.id; this.toast("Esta agora é a sua casa."); } }
+    if (type === "built") { this.renderer.refreshMinimap(s); this.sfx("build"); if (s.city && d.b.owner === pid) { this.toast(`Obra concluída: ${s.nameOf(d.b)}.`); if (!d.b.use && this.you.home == null && d.b.beds) this.you.home = d.b.id; } else if (d.b.owner === pid && BUILDINGS[d.b.type].housing && this.you.home == null) { this.you.home = d.b.id; this.toast("Esta agora é a sua casa."); } }
     if (type === "tech") this.sfx("quest");
     if (type === "era") { this.sfx("era"); this.ui.era(d.era); }
     if (type === "birth" && d.p.parents.includes(pid)) this.ui.message("Nasceu " + d.p.name, "Sua família cresceu. Um dia, esta criança pode continuar a sua história.");
     if (type === "sick" && d.p.id === pid) this.toast("Você adoeceu. Remédio e comida ajudam.");
+    if (type === "bankrupt" && d.p.id === pid) this.ui.message(`${d.name} faliu`, "A empresa passou seis dias sem honrar as contas. O estoque foi vendido, a equipe saiu e o imóvel ficou vago. O que você aprendeu continua com você.");
+    if (type === "class" && d.p.id === pid) this.sfx(d.up ? "level" : "deny");
+    if (type === "site") this.renderer.refreshMinimap(s);
     if (type === "caravanBack") this.sfx("coin");
     if (type === "youDied" && d.p.id === pid) this.succession();
     if (type === "day") this.ui.dirty = true;
