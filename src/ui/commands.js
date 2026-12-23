@@ -8,7 +8,7 @@ const b = (g, d) => g.s.building(+d.b);
 export const COMMANDS = {
   open: (g, d, ui) => { ui.closePanels(); ui.open(d.id); },
   pick: (g, d, ui) => { ui.item = d.id; }, ware: (g, d, ui) => { ui.ware = ui.ware === d.id ? null : d.id; }, cat: (g, d, ui) => { ui.cat = d.id; }, sort: (g, d, ui) => { ui.sort = d.id; }, table: (g, d, ui) => { ui.table = d.v === "1"; },
-  eat: (g) => g.act.eat(), use: (g, d) => g.act.useItem(d.id), drop: (g, d) => { take(g.s.you.inv, d.id, 1); },
+  eat: (g) => g.act.askEat(), use: (g, d) => g.act.useItem(d.id), drop: (g, d) => { take(g.s.you.inv, d.id, 1); },
   study: (g, d, ui) => { const e = g.act.study(); if (!e) ui.closePanels(); return e; },
   sleep: (g, d, ui) => { const e = g.act.sleep(); if (!e) ui.closePanels(); return e; },
   sell: (g, d) => g.act.sell(d.id, +d.n), buy: (g, d) => g.act.buy(d.id, +d.n),

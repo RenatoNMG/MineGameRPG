@@ -1,7 +1,7 @@
 import { TILE, clamp } from "../core/util.js";
 import { BUILDINGS, sizeOf } from "../data/buildings.js";
 import { FURNITURE } from "../data/furniture.js";
-import { ITEMS } from "../data/items.js";
+import { ITEMS, FOODS } from "../data/items.js";
 import { KIND, SHOPS, PLANTS, ROLES } from "../data/companies.js";
 import { recipeById } from "../data/recipes.js";
 import { valueOf } from "../sim/Property.js";
@@ -10,7 +10,7 @@ import { bond, ADULT } from "../sim/People.js";
 import { levelOf } from "../data/professions.js";
 import { accepts, hire, leave, fire, slotsOf, postOf, openings, assign, companiesList, appeal } from "../city/Work.js";
 import { shiftOf, dayOff, doShift } from "../city/Citizens.js";
-import { isShop, isOpen, onSale, priceOf, costOf, sellTo, dineOut, useGood, arrange, fill, shelves } from "../city/Shops.js";
+import { isShop, isOpen, onSale, priceOf, wares, costOf, sellTo, dineOut, useGood, arrange, fill, shelves } from "../city/Shops.js";
 import { source, book, repair, shut, partsCost } from "../city/Books.js";
 import { sellOut, SHIFT, recipesFor, roomOf } from "../city/Industry.js";
 import { priceTag, rentOf, openSite, workSite, planPrice, isHome } from "../city/Homes.js";
@@ -53,6 +53,21 @@ export class CityActions extends Actions {
 
   pay(n, label) { const { you, s } = this; if (you.money < n - 0.01) return `Você precisa de ${this.g.coins(n)}.`; you.money -= n; s.finance(label, -n); return null; }
 
+  /* ---------- Comida ---------- */
+  /** Aponta a seta para a loja aberta mais perto com comida que cabe no bolso. */
+  findFood() {
+    const { s, you, g } = this; const can = (b, id) => ITEMS[id].food && onSale(b, id) >= 1 && priceOf(s, b, id) <= you.money;
+    const list = s.shops().filter((x) => wares(x).some((id) => can(x, id))).sort((x, y) => this.gap(x) - this.gap(y));
+    const b = list.find((x) => isOpen(s, x)); if (b) { you.mark = b.id; g.toast(`${s.nameOf(b)} vende comida: siga a seta.`); return true; }
+    const later = list.find((x) => shiftOf(x)[0] > s.hour && x.workers.some((id) => { const p = s.person(id); return p?.job?.role === "atendente" && !p.sick && !dayOff(s, p); }));
+    if (!later) return false; you.mark = later.id; g.toast(`${s.nameOf(later)} vende comida e abre às ${clock(shiftOf(later)[0])}. Siga a seta.`); return true;
+  }
+  /** Pedido do jogador: sem comida na mochila, mostra onde comprar. */
+  askEat() {
+    const { you } = this; if (you.food > 93 || FOODS.some((id) => you.inv[id] > 0.01)) return this.eat();
+    return this.findFood() ? null : you.money < 1 ? "Você não tem comida nem dinheiro. Faça um bico na Prefeitura." : "Você não tem comida, e nenhuma loja aberta tem algo que caiba no seu bolso.";
+  }
+
   /* ---------- Bicos ---------- */
   gigsLeft() { const { you, s } = this; return you.gigDay === s.day ? Math.max(0, GIGS_A_DAY - you.gigs) : GIGS_A_DAY; }
   usedGig() { const { you, s } = this; if (you.gigDay !== s.day) { you.gigDay = s.day; you.gigs = 0; } you.gigs++; }
@@ -62,7 +77,7 @@ export class CityActions extends Actions {
     if (!this.near(this.hall)) return "Os bicos são distribuídos na Prefeitura."; if (this.gigsLeft() < 1) return "Acabaram os bicos de hoje. Volte amanhã.";
     if (s.hour < 6 || s.hour > 20) return "A Prefeitura distribui bicos das 6h às 20h."; if (you.rest < 12) return "Descanse antes."; if (q.level && levelOf(you.xp[q.prof]) < q.level) return "Este bico pede experiência como administrador.";
     g.ui.closePanels(); this.usedGig();
-    g.pass(q.hours, () => { const v = s.gov.pay(this.gigPay(q)); you.money += v; you.earned += v; s.finance("Bicos", v); you.xp[q.prof] = (you.xp[q.prof] || 0) + q.hours; you.rep += 0.2; g.count("odd", 1); g.sfx("coin"); g.toast(`${q.name}: ${g.coins(v)}.`); }, (h) => { you.rest = Math.max(0, you.rest - (q.rest / q.hours) * h); return you.rest > 2; }, false, q.name);
+    g.pass(q.hours, () => { const v = s.gov.pay(this.gigPay(q)); you.money += v; you.earned += v; s.finance("Bicos", v); you.xp[q.prof] = (you.xp[q.prof] || 0) + q.hours; you.rep += 0.2; g.count("odd", 1); g.sfx("coin"); g.toast(`${q.name}: ${g.coins(v)}.`); if (!g.tally.bought) this.findFood(); }, (h) => { you.rest = Math.max(0, you.rest - (q.rest / q.hours) * h); return you.rest > 2; }, false, q.name);
     return null;
   }
   /** Entrega: leva um pacote de verdade a um endereço, dentro do prazo. */

@@ -23,7 +23,7 @@ import { closeDay, shut } from "./Books.js";
 import { planPlant, sellOut, margin } from "./Industry.js";
 import { isShop, planShop, shopNight, sellTo, onSale, isOpen, costOf } from "./Shops.js";
 import { housingDaily, rentsDaily, dreams, ventures, siteDaily, planPrice } from "./Homes.js";
-import { updateCitizen } from "./Citizens.js";
+import { updateCitizen, foodDuty } from "./Citizens.js";
 import { foundCity } from "./found.js";
 import { CITY_GOALS } from "./goals.js";
 
@@ -44,7 +44,8 @@ export class City extends Society {
   get unit() { return Math.max(8, this.wageAvg * 8); }
   get minWage() { return 1.7; }
   get auto() { return this.techs.has("automation") ? 1.18 : 1; }
-  get anchor() { return 0; }
+  get anchor() { return 0; } // Zero: aqui a prefeitura não emite moeda.
+  get abroad() { return 1; }
 
   /* ---------- Relógio ---------- */
   step(h) {
@@ -62,7 +63,7 @@ export class City extends Society {
     for (const b of this.firms().sort(() => this.rnd() - 0.5)) if (!b.site) { if (b.machines?.length || !b.lot) planPlant(this, b); }
     for (const b of this.shops()) if (!b.site) planShop(this, b);
     for (const b of this.buildings) if (this.isPublic(b)) { b.wage = Math.max(this.minWage, this.wageAvg * 1.05); }
-    this.trimStaff(); jobMarket(this); for (const b of this.buildings) if (b.workers.length) assign(this, b);
+    this.trimStaff(); jobMarket(this); foodDuty(this); for (const b of this.buildings) if (b.workers.length) assign(this, b);
   }
   /** Quem manda corta vagas que não se pagam; quem joga decide sozinho. */
   trimStaff() { for (const b of this.buildings) { if (b.site || this.person(this.bossId(b))?.you) continue; const max = Math.min(b.hire ?? 99, slotsOf(this, b).filter((q) => !q.off).length); while (b.workers.length > Math.max(max, 0)) { const id = b.workers.find((x) => !this.person(x)?.job?.own && !this.person(x)?.you) ?? null; if (id == null) break; this.quit(this.person(id), "corte de vagas"); } } }

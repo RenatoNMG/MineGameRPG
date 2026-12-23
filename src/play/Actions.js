@@ -124,6 +124,7 @@ export class Actions {
     if (!eat(s, you)) return "Você não tem comida. Colha frutas ou compre no mercado.";
     this.g.sfx("eat"); return null;
   }
+  askEat() { return this.eat(); }
   useItem(id) {
     const { you, s } = this;
     const it = ITEMS[id];

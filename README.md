@@ -13,7 +13,9 @@ HTML, CSS e JavaScript puros: sem etapa de build e sem dependências para jogar.
 python3 -m http.server 4173
 ```
 
-Abra `http://localhost:4173`. No Windows, use `py` no lugar de `python3`. O jogo salva sozinho no navegador.
+No Windows, basta dar dois cliques em `Jogar.bat` (precisa do Python). Ele abre o jogo no navegador padrão, em `http://localhost:4180`.
+
+Com o comando acima, abra `http://localhost:4173`. O jogo salva sozinho no navegador.
 
 ## Controles
 

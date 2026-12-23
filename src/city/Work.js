@@ -1,7 +1,7 @@
 import { FURNITURE } from "../data/furniture.js";
 import { BUILDINGS } from "../data/buildings.js";
 import { recipeById } from "../data/recipes.js";
-import { ROLES } from "../data/companies.js";
+import { ROLES, SHOPS } from "../data/companies.js";
 import { levelOf } from "../data/professions.js";
 import { TRAITS } from "../data/people.js";
 import { clamp } from "../core/util.js";
@@ -82,8 +82,8 @@ export function accepts(s, p, b) {
 /** Uma vez por dia: pedidos de demissão, procura e trocas. */
 export function jobMarket(s) {
   const list = s.adults().filter((p) => !p.you).sort(() => s.rnd() - 0.5);
-  // Enquanto um jogador procura emprego, três vagas simples esperam por ele.
-  const easy = (b) => !(slotsOf(s, b)[b.workers.length]?.level > 0) && !b.site; const keep = s.people.some((p) => p.you && !p.away && !p.job?.role) || !s.people.some((p) => p.you) && s.t < 8 ? 3 : 0;
+  // Enquanto um jogador procura emprego, três vagas simples esperam por ele. O balcão de uma loja sem ninguém não espera: a cidade precisa comer.
+  const easy = (b) => !(slotsOf(s, b)[b.workers.length]?.level > 0) && !b.site && !(b.biz && SHOPS[b.biz.kind] && !b.workers.length); const keep = s.people.some((p) => p.you && !p.away && !p.job?.role) || !s.people.some((p) => p.you) && s.t < 8 ? 3 : 0;
   for (const p of list) {
     const b = s.building(p.job?.b);
     if (p.job && p.job.b != null && !b) p.job = null;

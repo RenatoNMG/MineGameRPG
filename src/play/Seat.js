@@ -152,7 +152,7 @@ export class Seat {
     if (name === "faster") game.setSpeed(clamp(game.speedIndex + value, 0, 3));
     if (name === "zoom") this.renderer.zoomBy(value);
     if (name === "zoom-cycle") this.renderer.zoomBy(this.renderer.userZoom >= 1.5 ? -0.75 : 0.25);
-    if (name === "eat") this.say(this.act.eat());
+    if (name === "eat") this.say(this.act.askEat());
     if (name === "tap" && this.buildType) { this.aim(); return; }
     if (name === "rotate") return;
     if (name === "act" || name === "interact") {

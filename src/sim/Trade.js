@@ -20,7 +20,7 @@ export class Trade {
     const d = this.def(place.id);
     const f = d.cheap[id] || d.dear[id] || (ITEMS[id].cat === "good" ? 1.35 : 1.05);
     // Lá fora os preços não seguem a nossa inflação: se tudo encarece aqui, importar compensa e o dinheiro sai.
-    return ITEMS[id].base * f * this.s.anchor * Math.exp(-(place.glut[id] || 0) / (10 + place.pop));
+    return ITEMS[id].base * f * this.s.abroad * Math.exp(-(place.glut[id] || 0) / (10 + place.pop));
   }
   sells(place, id) { return !!this.def(place.id).cheap[id]; }
   canTrade(id) { return this.s.canMake(id); }
@@ -73,7 +73,7 @@ export class Trade {
   daily() {
     const { s } = this;
     for (const p of this.places) {
-      p.cash += (170 + p.pop * 9) * s.anchor * 0.045 - Math.max(0, p.cash - 1100 * s.anchor) * 0.1;
+      p.cash += (170 + p.pop * 9) * s.abroad * 0.045 - Math.max(0, p.cash - 1100 * s.abroad) * 0.1;
       p.pop = Math.min(80, p.pop * 1.0025);
       for (const k of Object.keys(p.glut)) { p.glut[k] *= 0.86; if (Math.abs(p.glut[k]) < 0.1) delete p.glut[k]; }
     }

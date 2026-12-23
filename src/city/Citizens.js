@@ -6,10 +6,10 @@ import { sizeOf, BUILDINGS } from "../data/buildings.js";
 import { goTo, walk, doorOf, feed } from "../sim/Agents.js";
 import { ADULT, body, eat, socialize } from "../sim/People.js";
 import { sleepRate } from "../sim/Needs.js";
-import { postOf } from "./Work.js";
+import { postOf, hire } from "./Work.js";
 import { produce } from "./Industry.js";
 import { workSite } from "./Homes.js";
-import { isShop, wishes, chooseShop, buyAt, lastResort, chooseTable, dineOut, arrange, fill, shelves } from "./Shops.js";
+import { isShop, wishes, chooseShop, buyAt, lastResort, chooseTable, dineOut, arrange, fill, shelves, onSale } from "./Shops.js";
 import { isSolidTile } from "../world/tiles.js";
 
 /*
@@ -17,7 +17,17 @@ import { isSolidTile } from "../world/tiles.js";
  * O tempo livre vai para a necessidade mais baixa, com os móveis que a casa tem.
  */
 export const shiftOf = (b) => (b.site ? [7, 16] : isShop(b) ? (SHOPS[b.biz.kind].serve ? [11, 20.5] : b.biz.turn === "tarde" ? [11.5, 20.5] : b.biz.turn === "manhã" ? [8, 17] : [9.5, 18.5]) : b.lot ? [7.5, 16] : [6.5, 15]);
-export const dayOff = (s, p) => (s.day + p.id) % 7 === 0;
+export const dayOff = (s, p) => (s.day + p.id) % 7 === 0 && p.duty !== s.day;
+/** Plantão: todo dia ao menos um mercado ou padaria tem quem atenda. Alguém troca a folga ou uma pessoa parada é contratada. */
+export function foodDuty(s) {
+  const list = s.shops().filter((b) => !b.site && ["grocery", "bakery"].includes(b.biz.kind)); const fit = (p) => p && !(p.sick && p.health < 50);
+  const clerk = (b) => b.workers.map((id) => s.person(id)).filter((p) => fit(p) && !p.you && p.job?.role === "atendente");
+  if (list.some((b) => clerk(b).some((p) => !dayOff(s, p)))) return;
+  const own = list.filter((b) => !s.person(s.bossId(b))?.you).sort((x, y) => onSale(y, "bread") - onSale(x, "bread"));
+  const swap = own.flatMap(clerk)[0]; if (swap) { swap.duty = s.day; return; }
+  const b = own.find((x) => !x.workers.length); const can = s.adults().filter((x) => !x.you && fit(x) && !x.job?.own && x.age < 67); const p = b && (can.find((x) => !x.job?.role) || can[0]);
+  if (p && hire(s, p, b)) p.duty = s.day;
+}
 const lag = (p) => ((p.id * 37) % 10) / 16;
 
 export function agenda(s, p) {

@@ -139,6 +139,8 @@ export class Society {
   healthcare() { let h = this.count("clinic") ? 0.35 : 0; for (const t of TECHS) if (t.health && this.techs.has(t.id)) h += t.health; return Math.min(0.85, h); }
   /** Nível de preços a partir do qual a comunidade para de emitir moeda: inflação branda, de longo prazo. */
   get anchor() { return 1 + this.day * 0.0012; }
+  /** Escala dos preços nas comunidades vizinhas. */
+  get abroad() { return this.anchor; }
   spoilage() { return (this.techs.has("drying") ? 0.65 : 1) * (this.count("depot") ? 0.7 : 1); }
   money() { return this.people.reduce((n, p) => n + p.money, 0) + this.market.cash + Math.max(0, this.gov.cash) + this.buildings.reduce((n, b) => n + b.till, 0); }
   wealthOf(p) {

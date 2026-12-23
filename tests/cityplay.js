@@ -1,5 +1,6 @@
 import { doorOf } from "../src/sim/Agents.js";
 import { shut } from "../src/city/Books.js";
+import { clerks } from "../src/city/Shops.js";
 import { recipeById } from "../src/data/recipes.js";
 
 /* ROTEIRO DA CIDADE — percorre o jogo como um jogador faria e devolve o que deu errado (lista vazia = tudo certo). */
@@ -26,8 +27,10 @@ export function play(g) {
   ok("bico longe da Prefeitura é recusado", act().gig(null, { id: "sweep" }), typeof act().gig(null, { id: "sweep" }) === "string");
   const hall = h.pub("hall"); at(hall); wait(8);
   ok("bico", act().gig(null, { id: "sweep" })); ok("bico pagou", you().money, you().money > 1);
+  you().mark = null; you().food = 50; ok("comer sem comida aponta uma loja", act().askEat()); ok("seta na loja", you().mark, !!s().building(you().mark)?.biz);
+  for (const p of s().trade.places) ok(`preço em ${p.id}`, s().trade.price(p, "fish"), s().trade.price(p, "fish") > 0.5);
   ok("pacote", act().parcel()); const to = s().building(you().parcel?.to); if (to) { at(to); const m = you().money; ok("entrega", act().deliver(to)); ok("entrega pagou", you().money, you().money > m); }
-  const shop = s().shops().find((b) => b.biz.kind === "grocery"); wait(12); at(shop); const food = shop.furn.find((o) => o.item && o.n > 1 && ["vegetable", "bread", "berry"].includes(o.item)); for (let i = 0; i < 4 && act().shopAt(shop, { id: food?.item, n: 0 })?.startsWith("Fechado"); i++) { s().advance(0.5); at(shop); } ok("compra na loja", food ? act().shopAt(shop, { id: food.item, n: 1 }) : "sem comida na prateleira");
+  wait(12); const shop = s().shops().filter((b) => b.biz.kind === "grocery").sort((a, b) => clerks(s(), b) - clerks(s(), a))[0]; at(shop); const food = shop.furn.find((o) => o.item && o.n > 1 && ["vegetable", "bread", "berry"].includes(o.item)); for (let i = 0; i < 4 && act().shopAt(shop, { id: food?.item, n: 0 })?.startsWith("Fechado"); i++) { s().advance(0.5); at(shop); } ok("compra na loja", food ? act().shopAt(shop, { id: food.item, n: 1 }) : "sem comida na prateleira");
   at(hall); const job = s().workplaces().filter((b) => !b.site && act().inTouch(b)).find((b) => act().apply(b) == null); ok("emprego", job ? null : "nenhuma vaga aceitou"); ok("tem cargo", you().job?.role, !!you().job?.role);
   const bed = s().buildings.find((b) => !b.use && !b.pub && b.lot && b.owner === "town" && s().vacancy(b) > 0); you().money += 5; ok("aluga cama", act().rentBed(bed)); ok("mora", you().home, you().home === bed.id);
   if (job) { for (let i = 0; i < 3 && you().job; i++) { wait(i || s().hour > 10 ? 12 : 12); if (!you().job) break; at(job); const m = you().money; const r = act().work(job, { h: 3 }); if (r === "Hoje é a sua folga.") continue; ok("turno", r); ok("acumula salário", you().owed, you().owed > 0); const owe = you().owed; wait(21); ok("recebe às 20h30", `${m} → ${you().money}, devia ${owe}`, you().money > m || owe === 0); break; } }

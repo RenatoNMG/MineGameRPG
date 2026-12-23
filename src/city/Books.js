@@ -76,7 +76,7 @@ export function shut(s, b) {
 /** Patrões ajustam o salário ao mercado de trabalho e ao que a hora de cada um rende. */
 export function wagePolicy(s, b, worth) {
   if (s.person(s.bossId(b))?.you) return; const floor = s.minWage; const top = Math.max(floor, worth * 0.72);
-  b.wage ||= s.wageAvg; b.wage = openings(s, b) ? b.wage * 1.05 + 0.04 : b.wage * (s.idle > 0.15 ? 0.99 : 1); if ((b.profit || 0) < -s.unit * 0.3) b.wage *= 0.94; b.wage = clamp(b.wage, floor, top);
+  b.wage ||= s.wageAvg; b.wage = openings(s, b) ? b.wage * 1.05 + 0.04 : b.wage * (s.idle > 0.15 ? 0.99 : 1); if ((b.profit || 0) < -s.unit * 0.3) b.wage *= 0.94; if (b.biz && !b.workers.length) b.wage = Math.max(b.wage, s.wageAvg); /* Porta fechada custa mais que um salário na média. */ b.wage = clamp(b.wage, floor, top);
 }
 export const partsCost = (s, o) => goodsPrice(s, FURNITURE[o.type].goods) * 0.18 + 1;
 /** Conserto: peças do atacado (ou equipamento industrial em estoque) devolvem a máquina ao estado de nova. */
