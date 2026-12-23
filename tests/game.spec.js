@@ -16,14 +16,14 @@ test.beforeEach(async ({ page }) => {
 test.afterEach(() => { expect(errors, "O jogo não deve gerar erros no console").toEqual([]); });
 
 async function begin(page) {
-  await page.locator("section", { hasText: "A Fogueira" }).getByRole("button", { name: "Começar" }).click();
+  await page.locator(".modes section", { hasText: "A Fogueira" }).getByRole("button", { name: "Começar" }).click();
   await page.getByRole("button", { name: "Acender a fogueira" }).click();
   await page.getByRole("button", { name: "Continuar" }).click();
   await expect(page.locator("#era-name")).toHaveText("Era Primitiva");
 }
 
 async function beginCity(page) {
-  await page.locator("section", { hasText: "A Cidade" }).getByRole("button", { name: "Começar" }).click();
+  await page.locator(".modes section", { hasText: "A Cidade" }).getByRole("button", { name: "Começar" }).click();
   await page.getByRole("button", { name: "Descer do ônibus" }).click();
   await page.getByRole("button", { name: "Continuar" }).click();
   await expect(page.locator("#era-name")).toHaveText("Miseráveis");
