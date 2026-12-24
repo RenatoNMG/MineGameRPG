@@ -27,8 +27,9 @@ import { ponder } from "./discover.js";
 import { fogSize, look, mendBridge } from "./explore.js";
 import { wire, flowEnergy, force, hasForce, electric, runAuto, runLinks, wearOut } from "./energy.js";
 import { spoilStores, allBags, takeFrom } from "./stores.js";
-import { arrivals, payTeam, provide, openLots, migrate, forage } from "./settle.js";
+import { arrivals, payTeam, provide, openLots, migrate, forage, larderOf, wildFood } from "./settle.js";
 import { doTask } from "./tasks.js";
+import { homestead, openStall, gatherFor, ease, ownSite } from "./homestead.js";
 
 /*
  * FRONTEIRA — a sociedade do jogo: começa com uma pessoa só no mato e pode terminar em cidade industrial.
@@ -102,17 +103,19 @@ export class Frontier extends City {
     for (const b of this.buildings) if (this.isPublic(b)) b.wage = Math.max(this.minWage, this.wageAvg * 1.05);
     if (this.techs.has("currency")) { this.trimStaff(); jobMarket(this); foodDuty(this); } for (const b of this.buildings) if (b.workers.length) assign(this, b);
   }
-  daily() { super.daily(); spoilStores(this); arrivals(this); traderDaily(this); openLots(this); }
+  daily() { this.easy = ease(this); super.daily(); spoilStores(this); homestead(this); openStall(this); arrivals(this); traderDaily(this); openLots(this); }
   chill(p) { return chillOf(this, p); }
   migrate() { migrate(this); }
   forage(p, h) { forage(this, p, h); }
+  /** Sem comida na bolsa e sem onde comprar, quem vive por conta própria larga tudo e vai ao mato. */
+  hungryNow(p) { if (p.boss != null) return false; const { hour } = this; if (hour > 7 && hour < 17 && p.food > 40 && !p.job?.role && ownSite(this, p)) return true; if (this.t < (p.scour || 0)) return true; if (p.food > 46 || larderOf(p) > 0.4) return false; p.scour = this.t + 4; p.pick = { d: this.day, id: wildFood(this, p) }; p.node = null; return true; }
   doTask(p, h) { doTask(this, p, h); }
   /** Uma rede passa perto deste terreno? */
   reachable(b, type) { return (this.netOf.get(b.id) || []).some((n) => FURNITURE[type].drive === "m" || n.kind === "e"); }
   hasForce(b, o) { return hasForce(this, b, o); }
   powerOwner(b) { return (this.netOf.get(b.id) || [])[0]?.gens[0]?.owner ?? null; }
   /** Obra de quem joga usa antes o que há nos próprios depósitos. */
-  feedSite(b, goods) { const o = this.person(b.site?.payer ?? b.owner); if (!o?.you) return; const bags = allBags(this, o.id); for (const [id, q] of Object.entries(goods)) { const n = q - (b.stock[id] || 0); if (n > 0) b.stock[id] = (b.stock[id] || 0) + takeFrom(bags, id, n); } }
+  feedSite(b, goods) { if (gatherFor(b, goods)) return; const o = this.person(b.site?.payer ?? b.owner); if (!o?.you) return; const bags = allBags(this, o.id); for (const [id, q] of Object.entries(goods)) { const n = q - (b.stock[id] || 0); if (n > 0) b.stock[id] = (b.stock[id] || 0) + takeFrom(bags, id, n); } }
   force(b, o, h) { return force(this, b, o, h); }
   wearOut(b, o, h) { wearOut(this, b, o, h); }
   powered(b) { return !!b && electric(this, b); }

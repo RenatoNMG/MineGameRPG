@@ -55,8 +55,8 @@ export class City extends Society {
   mood(p) {
     const home = this.building(p.home); const u = this.unit; let j = 24 + (p.food > 40 ? 8 : p.food < 15 ? -22 : 0) + (p.meals || 0) * 2 + (home ? 4 + Math.min(18, home.comfort * 1.7) : -8) + needsMood(p);
     for (const [k, v] of Object.entries(p.joys || {})) if (p.wants[k] > this.t) j += v * 0.45;
-    j += Math.min(12, Object.values(p.rel).filter((v) => v > 40).length * 3) + (p.partner ? 5 : 0) + (p.age < ADULT ? 8 : p.job?.role || p.boss != null ? 5 : p.money > 40 * u ? 3 : -7) + (p.prof === p.dream && p.job?.role ? 4 : 0) + Math.min(8, Math.log2(1 + p.money / u) * 1.4);
-    j -= (p.sick ? 12 : 0) + (p.cold ? 10 : 0) + this.gov.tax * 60 + (p.unhappy || 0) * 4 + ((p.loan || 0) > p.money + 10 * u ? 5 : 0); p.unhappy = Math.max(0, (p.unhappy || 0) - 0.4); p.joy += (clamp(j, 0, 100) - p.joy) * 0.25;
+    j += Math.min(12, Object.values(p.rel).filter((v) => v > 40).length * 3) + (p.partner ? 5 : 0) + (p.age < ADULT ? 8 : p.job?.role || p.boss != null ? 5 : p.money > 40 * u ? 3 : this.frontier && p.job?.item ? -1 : -7) + (p.prof === p.dream && p.job?.role ? 4 : 0) + Math.min(8, Math.log2(1 + p.money / u) * 1.4);
+    j -= (p.sick ? 12 : 0) + (p.cold ? 10 : 0) + this.gov.tax * 60 + (p.unhappy || 0) * 4 + ((p.loan || 0) > p.money + 10 * u ? 5 : 0); j += this.easy || 0; p.unhappy = Math.max(0, (p.unhappy || 0) - 0.4); p.joy += (clamp(j, 0, 100) - p.joy) * 0.25;
   }
   life() {
     const care = this.healthcare();

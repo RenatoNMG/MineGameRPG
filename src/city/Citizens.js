@@ -34,6 +34,7 @@ export function agenda(s, p) {
   if (h < 5.6 + late || h >= 22 + late) return "sleep"; if (p.age < 4) return "home";
   if (p.guest) return "camp";
   if (p.age < ADULT) return h > 7.8 && h < 13 && s.count("school") && s.day % 7 ? "school" : h > 14 && h < 18 ? "play" : "home";
+  if (h > 5.8 && h < 20 && s.hungryNow?.(p)) return "gather";
   if (p.boss != null && !(p.sick && p.health < 50) && h >= 6.6 && h < 17 && !(p.deal === "wage" && dayOff(s, p))) return "task";
   const b = s.building(p.job?.b); const sick = p.sick && p.health < 50;
   if (b && !sick && !dayOff(s, p)) { const [from, to] = shiftOf(b); if (h >= from - 0.6 && h < to) return "work"; }

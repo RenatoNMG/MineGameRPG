@@ -41,7 +41,7 @@ export function endSite(s, b) {
 }
 /** Todo dia: o dono completa o caixa da obra; obra sem dinheiro por uma semana é abandonada. */
 export function siteDaily(s, b) {
-  const q = b.site; s.world.st.rebuild(b); const left = planPrice(s, q.list.slice(q.i)); if (b.till < Math.min(left, 6 * s.unit)) callMoney(s, b, Math.min(left - b.till, 8 * s.unit));
+  const q = b.site; s.world.st.rebuild(b); if (q.self && s.person(q.self) && s.day - q.since < 40) return; const left = planPrice(s, q.list.slice(q.i)); if (b.till < Math.min(left, 6 * s.unit)) callMoney(s, b, Math.min(left - b.till, 8 * s.unit));
   if (b.till < s.unit * 0.3) q.idle++; else q.idle = 0; const o = s.person(q.payer ?? s.bossId(b)); if (q.idle > 8 && !o?.you) { b.site = null; for (const id of [...b.workers]) s.quit(s.person(id), "obra parada"); if (o) s.log(`Faltou dinheiro: a obra de ${o.name} parou.`, "bad"); if (!b.area && !o?.home) b.owner = "town"; }
 }
 

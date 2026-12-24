@@ -86,8 +86,16 @@ export const STYLES = {
 export const STYLE_IDS = Object.keys(STYLES);
 
 /* ---------- Casas ---------- */
+/** Cabana de um cômodo só: cabe em qualquer lote e é o que uma pessoa sozinha dá conta de erguer. */
+export function cabinPlan(lot, { beds = 2, style = "rustico", rnd }) {
+  const [wall, floor, roof] = STYLES[style].steps[0]; const w = clamp(4 + Math.ceil(beds / 2), 5, lot.w - 2); const h = clamp(lot.h - 4, 3, 4); const p = new Plan(lot.w, lot.h, rnd);
+  const x = 1 + Math.floor(rnd() * (lot.w - 1 - w)); const m = p.room(x, lot.h - 2 - h, w, h, wall, floor, "sala"); if (!m) return null; p.open(m.x + 1 + Math.floor(rnd() * (w - 2)), m.y + h); p.windows(m, 3);
+  for (let i = 0; i < Math.min(beds, 4); i++) p.furnish(m, "bed1"); for (const t of ["stove0", "box", "basin"]) p.furnish(m, t); p.furnish(m, "table", "mid"); p.furnish(m, "chair", "mid");
+  return p.items.some((o) => FURNITURE[o.type].beds) ? { plan: p, roof } : null;
+}
 /** `tier` 0 a 4; `beds` é quantas pessoas vão morar. Devolve { plan, roof }. */
 export function homePlan(lot, { beds = 2, tier = 1, style = "rustico", rnd, full = false, hobby = "tv" }) {
+  if (lot.h < 9) return cabinPlan(lot, { beds, style, rnd });
   const [wall, floor, roof] = STYLES[style].steps[tier]; const iw = lot.w - 2;
   for (let shrink = 0; shrink < 4; shrink++) {
     const p = new Plan(lot.w, lot.h, rnd);

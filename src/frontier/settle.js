@@ -1,7 +1,7 @@
 import { TILE, clamp } from "../core/util.js";
 import { BUILDINGS } from "../data/buildings.js";
 import { GATHER } from "../data/recipes.js";
-import { ITEMS } from "../data/items.js";
+import { ITEMS, FOODS } from "../data/items.js";
 import { OBJECTS } from "../data/objects.js";
 import { ZONES } from "../data/zones.js";
 import { have, put, total } from "../sim/bag.js";
@@ -12,6 +12,7 @@ import { goTo } from "../sim/Agents.js";
 import { openings } from "../city/Work.js";
 import { allBags, foodStock, ration } from "./stores.js";
 import { dig, setTask } from "./tasks.js";
+import { buildOwn } from "./homestead.js";
 
 /*
  * POVOAMENTO — a fumaça atrai gente. Primeiro um viajante que fica por comida e cama; depois quem quer salário;
@@ -61,20 +62,28 @@ export function openLots(s) {
 }
 function findLot(s, z) {
   const w = s.world; const d = BUILDINGS[z.plot]; const { center: o } = w; const a0 = s.rnd() * 6.28;
-  for (let rad = z.from; rad < z.to; rad += 1.5) for (let i = 0; i < 14; i++) { const a = a0 + (i / 14) * 6.283; const c = Math.round(o.c + Math.cos(a) * rad - d.w / 2); const r = Math.round(o.r + Math.sin(a) * rad * 0.85 - d.h / 2); if (w.canPlace(z.plot, c, r) && w.finder.find(o.c, o.r + 2, c + (d.w >> 1), r + d.h, 1)) return { c, r }; } return null;
+  const far = z.to + Math.min(44, s.buildings.length * 0.9); // A vila se espalha à medida que enche.
+  for (let rad = z.from; rad < far; rad += 1.5) for (let i = 0; i < 14; i++) { const a = a0 + (i / 14) * 6.283; const c = Math.round(o.c + Math.cos(a) * rad - d.w / 2); const r = Math.round(o.r + Math.sin(a) * rad * 0.85 - d.h / 2); if (w.canPlace(z.plot, c, r) && w.finder.find(o.c, o.r + 2, c + (d.w >> 1), r + d.h, 1)) return { c, r }; } return null;
 }
 export function migrate(s) {
-  if (!s.settled) return; const free = s.buildings.filter((b) => ["poor", "work"].includes(b.zone) && b.owner === "town" && !b.area && !b.site).length; const jobs = s.workplaces().reduce((n, b) => n + openings(s, b), 0); const loose = s.adults().filter((p) => !p.you && p.boss == null).length;
+  if (!s.settled) return; const free = s.buildings.filter((b) => ["poor", "work"].includes(b.zone) && b.owner === "town" && !b.site && !s.people.some((p) => p.home === b.id)).length; const jobs = s.workplaces().reduce((n, b) => n + openings(s, b), 0); const loose = s.adults().filter((p) => !p.you && p.boss == null).length;
   if (s.people.length < 90 && free && s.rnd() < clamp(0.14 + jobs * 0.03 + (s.avgJoy - 45) / 140 - loose * 0.004, 0.02, 0.5)) { const p = s.newcomer({ money: s.unit * (2 + s.rnd() * 5) }); p.inv = { berry: 8 }; s.log(`${p.name} ${p.family} chegou para tentar a vida em Eldor.`, "people"); }
-  for (const p of s.adults()) if (!p.you && p.boss == null && !p.guest && !p.partner && (p.joy < 14 || (p.idleDays || 0) > 26) && s.rnd() < 0.12) { s.log(`${p.name} deixou o povoado.`, "bad"); s.estate(p); remove(s, p); }
+  for (const p of s.adults()) if (!p.you && p.boss == null && !p.guest && !p.partner && (p.joy < 14 || ((p.idleDays || 0) > 26 && p.money < 1.5 * s.unit && !s.buildings.some((b) => b.owner === p.id && b.lot))) && s.rnd() < 0.12) { s.log(`${p.name} deixou o povoado.`, "bad"); s.estate(p); remove(s, p); }
   // Sem teto e com chão livre: em poucos dias ergue o próprio abrigo.
   for (const p of s.adults()) { if (p.you || p.boss != null || p.guest || p.home != null || s.rnd() > 0.4) continue; const at = findLot(s, { ...ZONES.poor, plot: "shelter" }); if (!at) return; const b = startSite(s, "shelter", at.c, at.r, p.id); b.need = {}; s.quiet = true; finish(s, b); s.quiet = false; b.rentOut = false; p.home = b.id; s.log(`${p.name} ergueu um abrigo.`, "build"); return; }
   for (const b of [...s.buildings]) if (b.type === "shelter" && b.done && !s.person(b.owner)?.you && !s.people.some((p) => p.home === b.id) && s.day - Math.floor((b.builtAt || 0) / 24) > 3) s.tearDown(b);
 }
+export const larderOf = (p) => FOODS.reduce((n, id) => n + have(p.inv, id) * ITEMS[id].food, 0);
+/** O que matar a fome mais depressa nesta estação, com o que a pessoa tem nas mãos. */
+export function wildFood(s, p) {
+  const tool = ITEMS[bestTool(p)]?.tool || 0; let best = "berry"; let bv = 0;
+  for (const id of ["berry", "fish", "meat"]) { const g = GATHER[id]; const o = OBJECTS[g.node]; if ((o.tech && !s.techs.has(o.tech)) || (o.tool && !tool) || (o.need || 0) > tool) continue; const v = g.rate * (g.season?.[s.season] ?? 1) * ITEMS[id].food * (0.5 + s.rnd()); if (v > bv) { bv = v; best = id; } } return best; // O sorteio faz variar quando um lugar se esgota.
+}
 /** Sem emprego: vai à natureza e vende o que traz no posto de troca. */
 export function forage(s, p, h) {
-  if (total(p.inv) > 22) { const [x, y] = s.marketSpot(p); if (p.sellGo) { p.sellGo = false; for (const id of Object.keys(p.inv)) { if (ITEMS[id].tool || ITEMS[id].cat === "equip") continue; const keep = ITEMS[id].food ? 2 / ITEMS[id].food : 0; const n = have(p.inv, id) - keep; if (n > 0) { const v = s.market.sell(p.inv, id, n); p.money += v; p.earned += v; if (have(p.inv, id) > keep + 6) put(p.inv, id, -(have(p.inv, id) - keep - 6)); } } p.spotAt = null; } else { p.sellGo = true; p.spotAt = null; goTo(s, p, x, y, 1); } return; }
-  const tool = ITEMS[bestTool(p)]?.tool || 0; if (!p.pick || p.pick.d !== s.day) { let best = "berry"; let bv = 0; for (const [id, g] of Object.entries(GATHER)) { const o = OBJECTS[g.node]; if ((o.tech && !s.techs.has(o.tech)) || (o.tool && !tool) || (o.need || 0) > tool) continue; const v = g.rate * (g.season?.[s.season] ?? 1) * s.market.bid(id) * (0.6 + s.rnd() * 0.8); if (v > bv) { bv = v; best = id; } } p.pick = { d: s.day, id: best }; p.node = null; }
+  if (p.food > 40 && s.t >= (p.scour || 0) && buildOwn(s, p, h)) return;
+  if (total(p.inv) > 22) { const [x, y] = s.marketSpot(p); if (p.sellGo) { p.sellGo = false; for (const id of Object.keys(p.inv)) { if (ITEMS[id].tool || ITEMS[id].cat === "equip") continue; const keep = ITEMS[id].food ? 3 / ITEMS[id].food : 0; const n = have(p.inv, id) - keep; if (n > 0) { const v = s.market.sell(p.inv, id, n); p.money += v; p.earned += v; if (have(p.inv, id) > keep + 6) put(p.inv, id, -(have(p.inv, id) - keep - 6)); } } p.spotAt = null; } else { p.sellGo = true; p.spotAt = null; goTo(s, p, x, y, 1); } return; }
+  const tool = ITEMS[bestTool(p)]?.tool || 0; if (larderOf(p) < 2 && !ITEMS[p.pick?.id]?.food) { p.pick = { d: s.day, id: wildFood(s, p) }; p.node = null; } if (!p.pick || p.pick.d !== s.day) { let best = "berry"; let bv = 0; for (const [id, g] of Object.entries(GATHER)) { const o = OBJECTS[g.node]; if ((o.tech && !s.techs.has(o.tech)) || (o.tool && !tool) || (o.need || 0) > tool) continue; const v = g.rate * (g.season?.[s.season] ?? 1) * s.market.bid(id) * (0.6 + s.rnd() * 0.8); if (v > bv) { bv = v; best = id; } } p.pick = { d: s.day, id: best }; p.node = null; }
   if (dig(s, p, h, p.pick.id, tool, productivity(s, p, GATHER[p.pick.id].prof)) === false) p.pick = null;
 }
 export { ADULT, TILE };

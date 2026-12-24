@@ -43,9 +43,9 @@ export function closeDay(s, b) {
   if (!pub && b.till < owed + bill + rent) fund(s, b, owed + bill + rent - b.till);
   for (const id of [...b.workers]) {
     const p = s.person(id); if (!p) continue; if (p.owed <= 0.01) continue;
-    const q = pub ? s.publicPay(p.owed, b) : Math.min(p.owed, Math.max(0, b.till));
+    const self = !pub && p === boss && !p.you; const q = pub ? s.publicPay(p.owed, b) : Math.min(p.owed, Math.max(0, b.till - (self ? s.unit * 1.5 : 0))); // O dono só tira o seu depois do capital de giro.
     if (!pub) book(b, "wages", -q); p.money += q; p.earned += q; if (p.you && q) s.finance("Salário", q, p);
-    p.unpaid = q < p.owed * 0.7 ? (p.unpaid || 0) + 1 : 0; p.owed = 0;
+    p.unpaid = !self && q < p.owed * 0.7 ? (p.unpaid || 0) + 1 : 0; p.owed = 0;
   }
   if (pub) { b.kwh = 0; return; }
   if (bill) { const q = Math.min(bill, Math.max(0, b.till)); book(b, "power", -q); s.pay(source, q, "Energia vendida"); } b.kwh = 0;
@@ -64,7 +64,7 @@ export function closeDay(s, b) {
 
 export function bankrupt(s, b) {
   const boss = s.person(s.bossId(b)); const name = s.nameOf(b);
-  s.log(`${name} faliu${boss ? `: era de ${boss.name}` : ""}.`, "bad"); s.failed = (s.failed || 0) + 1;
+  s.log(`${name} faliu${boss ? `: era de ${boss.name}` : ""}.`, "bad"); s.failed = (s.failed || 0) + 1; b.flop = { d: s.day, k: b.biz.kind };
   shut(s, b); if (boss) { boss.rep = Math.max(0, boss.rep - 3); boss.failed = s.day; if (boss.you) s.emit("bankrupt", { p: boss, name }); }
 }
 /** Fecha as portas: a equipe sai, o estoque vai ao atacado e o imóvel fica vago. */
