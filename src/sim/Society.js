@@ -1,4 +1,4 @@
-import { seeded, clamp } from "../core/util.js";
+import { seeded } from "../core/util.js";
 import { BUILDINGS, housingOf } from "../data/buildings.js";
 import { DISCOVERIES } from "../data/discoveries.js";
 import { dayOf, hourOf, seasonOf, yearOf } from "./time.js";

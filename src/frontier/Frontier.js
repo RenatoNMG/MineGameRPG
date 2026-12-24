@@ -29,7 +29,7 @@ import { wire, flowEnergy, force, hasForce, electric, runAuto, runLinks, wearOut
 import { spoilStores, allBags, takeFrom } from "./stores.js";
 import { arrivals, payTeam, provide, openLots, migrate, forage, larderOf, wildFood } from "./settle.js";
 import { doTask } from "./tasks.js";
-import { homestead, openStall, gatherFor, ease, ownSite } from "./homestead.js";
+import { homestead, openStall, commons, gatherFor, ease, ownSite } from "./homestead.js";
 
 /*
  * FRONTEIRA — a sociedade do jogo: começa com uma pessoa só no mato e pode terminar em cidade industrial.
@@ -48,6 +48,8 @@ export class Frontier extends City {
   /* ---------- Números ---------- */
   get unit() { return Math.max(6, this.wageAvg * 8); }
   get minWage() { return 0.8; }
+  /** Salário não sobe do nada: acompanha o tamanho do lugar e o quanto se sabe produzir. */
+  get wageCap() { return 1.3 + this.people.length * 0.02 + this.techs.size * 0.014; }
   get auto() { return 1; }
   /** Preços das outras comunidades não acompanham os nossos. */
   get abroad() { return 1; }
@@ -103,7 +105,7 @@ export class Frontier extends City {
     for (const b of this.buildings) if (this.isPublic(b)) b.wage = Math.max(this.minWage, this.wageAvg * 1.05);
     if (this.techs.has("currency")) { this.trimStaff(); jobMarket(this); foodDuty(this); } for (const b of this.buildings) if (b.workers.length) assign(this, b);
   }
-  daily() { this.easy = ease(this); super.daily(); spoilStores(this); homestead(this); openStall(this); arrivals(this); traderDaily(this); openLots(this); }
+  daily() { this.easy = ease(this); super.daily(); spoilStores(this); homestead(this); openStall(this); commons(this); arrivals(this); traderDaily(this); openLots(this); }
   chill(p) { return chillOf(this, p); }
   migrate() { migrate(this); }
   forage(p, h) { forage(this, p, h); }

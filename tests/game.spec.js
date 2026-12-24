@@ -16,142 +16,74 @@ test.beforeEach(async ({ page }) => {
 test.afterEach(() => { expect(errors, "O jogo não deve gerar erros no console").toEqual([]); });
 
 async function begin(page) {
-  await page.locator(".modes section", { hasText: "A Fogueira" }).getByRole("button", { name: "Começar" }).click();
-  await page.getByRole("button", { name: "Acender a fogueira" }).click();
-  await page.getByRole("button", { name: "Continuar" }).click();
-  await expect(page.locator("#era-name")).toHaveText("Era Primitiva");
+  await page.waitForFunction(() => window.minegame?.ui);
+  await page.evaluate(() => { minegame.start(false, { name: "Ana", sex: "f" }); minegame.ui.resume(); });
 }
+const check = (page, fn) => page.evaluate(async (f) => (await import("/tests/checks.js"))[f](minegame), fn);
 
-async function beginCity(page) {
-  await page.locator(".modes section", { hasText: "A Cidade" }).getByRole("button", { name: "Começar" }).click();
-  await page.getByRole("button", { name: "Descer do ônibus" }).click();
-  await page.getByRole("button", { name: "Continuar" }).click();
-  await expect(page.locator("#era-name")).toHaveText("Miseráveis");
-}
-const cityplay = (page, fn) => page.evaluate(async (f) => (await import("/tests/cityplay.js"))[f](minegame), fn);
-
-test("Cidade: do primeiro bico à fábrica própria", async ({ page }) => {
-  test.setTimeout(120_000);
-  await beginCity(page);
-  expect(await cityplay(page, "audit")).toEqual([]);
-  expect(await cityplay(page, "play")).toEqual([]);
-  expect(await cityplay(page, "audit")).toEqual([]);
-  await shot(page, "cidade");
-});
-
-test("Cidade: dois jogadores na mesma tela", async ({ page }) => {
-  test.setTimeout(90_000);
-  await beginCity(page);
-  expect(await cityplay(page, "duo")).toEqual([]);
-  await shot(page, "dois-jogadores");
-});
-
-test("Cidade: empresa sem caixa vai à falência", async ({ page }) => {
-  await beginCity(page);
-  expect(await cityplay(page, "broke")).toEqual([]);
-});
-
-test("Cidade: a economia se sustenta sem o jogador", async ({ page }) => {
-  test.setTimeout(120_000);
-  await page.goto("/tests/sim.html");
-  const s = await page.evaluate(async () => {
-    const { createCity } = await import("/tests/city.js");
-    const c = createCity(1);
-    for (let d = 0; d < 80; d++) { c.advance(24); if (d % 10 === 0) await new Promise((r) => setTimeout(r)); }
-    return { pop: c.people.length, shops: c.shops().length, hungry: c.people.filter((p) => p.food < 15).length / c.people.length };
-  });
-  expect(s.pop).toBeGreaterThan(55);
-  expect(s.shops).toBeGreaterThanOrEqual(5);
-  expect(s.hungry).toBeLessThan(0.1);
-});
-
-test("começa um jogo novo e anda pelo teclado", async ({ page }) => {
+test("há um só começo, e nele não se tem nada", async ({ page }) => {
   await expect(page).toHaveTitle("As Minas de Eldor");
-  await begin(page);
-  const before = await page.evaluate(() => ({ x: minegame.s.you.x, y: minegame.s.you.y }));
-  await page.keyboard.down("s");
-  await page.waitForTimeout(600);
-  await page.keyboard.up("s");
-  expect(await page.evaluate(() => minegame.s.you.y)).toBeGreaterThan(before.y + 20);
+  await page.getByRole("button", { name: "Novo jogo" }).click();
+  await page.getByRole("button", { name: "Acordar no mato" }).click();
+  await page.getByRole("button", { name: "Continuar" }).click();
+  const s = await page.evaluate(() => ({ money: minegame.s.you.money, inv: Object.keys(minegame.s.you.inv).length, techs: minegame.s.techs.size, people: minegame.s.people.length, buildings: minegame.s.buildings.length, y: minegame.s.you.y }));
+  expect({ ...s, y: 0 }).toEqual({ money: 0, inv: 0, techs: 0, people: 1, buildings: 0, y: 0 });
+  await page.keyboard.down("s"); await page.waitForTimeout(600); await page.keyboard.up("s");
+  expect(await page.evaluate(() => minegame.s.you.y)).toBeGreaterThan(s.y + 20);
   await shot(page, "inicio");
 });
 
-test("todos os painéis abrem completos, também em tela de celular", async ({ page }) => {
-  await begin(page);
-  for (const [width, height] of [[1366, 768], [375, 812]]) {
-    await page.setViewportSize({ width, height });
-    const bad = await page.evaluate(() => {
-      const out = [];
-      for (const b of document.querySelectorAll("#toolbar button")) {
-        minegame.ui.closePanels(); minegame.ui.open(b.dataset.open);
-        const p = document.getElementById("page");
-        if (p.innerText.length < 80) out.push(`${b.dataset.open}: vazio`);
-        if (/undefined|NaN|\[object/.test(p.innerHTML)) out.push(`${b.dataset.open}: valor quebrado`);
-        if (p.scrollWidth > p.clientWidth + 1) out.push(`${b.dataset.open}: transborda`);
-      }
-      minegame.ui.closePanels();
-      return out;
-    });
-    expect(bad).toEqual([]);
-  }
-});
-
-test("o robô colhe, fabrica, vende e constrói a própria casa", async ({ page }) => {
+test("todas as telas abrem completas, também no celular", async ({ page }) => {
   test.setTimeout(90_000);
   await begin(page);
-  const r = JSON.parse(await page.evaluate(async () => {
-    const { createBot } = await import("/tests/bot.js");
-    const bot = createBot(minegame); bot.fast(true);
-    const out = bot.opening(); bot.fast(false); return out;
-  }));
-  expect(r.problems).toEqual([]);
-  expect(r.metas).toBeGreaterThanOrEqual(6);
-  expect(r.negocios).toContain("shelter:0:0");
-  await shot(page, "primeira-casa");
+  for (const [width, height] of [[1366, 768], [375, 812]]) { await page.setViewportSize({ width, height }); expect(await check(page, "audit")).toEqual([]); }
+});
+
+test("o pioneiro vai da pedra lascada ao cobre sem trapaça", async ({ page }) => {
+  test.setTimeout(240_000);
+  await begin(page);
+  const r = await page.evaluate(async () => { const { Pioneer } = await import("/tests/pioneer.js"); const bot = new Pioneer(minegame, { helpers: false }); bot.limit = 200; const stuck = await bot.run(["carpentry", "ceramics", "copperwork"]); return { stuck, health: minegame.s.you.health, day: minegame.s.day }; });
+  expect(r.stuck).toEqual([]);
+  expect(r.health).toBeGreaterThan(0);
+  expect(r.day, "o cobre não pode vir cedo demais").toBeGreaterThan(6);
+});
+
+test("indústria: saber vem antes do dinheiro, e máquinas, esteiras e equipe trabalham", async ({ page }) => {
+  test.setTimeout(90_000);
+  await begin(page);
+  expect(await check(page, "industry")).toEqual([]);
+  expect(await check(page, "audit")).toEqual([]);
+  await shot(page, "industria");
+});
+
+test("empresa sem caixa vai à falência", async ({ page }) => { await begin(page); expect(await check(page, "broke")).toEqual([]); });
+
+test("o povoado cresce e se alimenta sozinho", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto("/tests/sim.html");
+  const s = await page.evaluate(async () => (await import("/tests/checks.js")).village(160));
+  expect(s.pop).toBeGreaterThan(12);
+  expect(s.homes).toBeGreaterThan(5);
+  expect(s.hungry).toBeLessThan(0.15);
+  expect(s.trade).toBeGreaterThan(5);
+  expect(s.wage).toBeLessThan(4);
 });
 
 test("salva e retoma exatamente de onde parou", async ({ page }) => {
   await begin(page);
-  const read = () => page.evaluate(() => { const s = minegame.s; return { pop: s.people.length, money: s.you.money, inv: s.you.inv, tech: [...s.techs], buildings: s.buildings.length, day: s.day, cash: s.market.cash }; });
-  await page.evaluate(() => { minegame.act.sell("berry", 2); minegame.pass(30, () => {}); minegame.action("speed", 0); });
+  const read = () => page.evaluate(() => { const { s } = minegame; return { pop: s.people.length, inv: s.you.inv, techs: [...s.techs], buildings: s.buildings.length, furn: s.world.st.furn.size, links: s.links.length, team: s.people.filter((p) => p.boss != null).map((p) => p.task?.kind), day: s.day }; });
+  await check(page, "industry"); await page.evaluate(() => minegame.setSpeed(0));
   const before = await read();
   expect(await page.evaluate(() => minegame.save())).toBe(true);
-  await page.reload();
-  await page.getByRole("button", { name: /Continuar com/ }).click();
-  await page.evaluate(() => minegame.action("speed", 0));
-  const after = await read();
-  expect({ ...after, money: 0, inv: 0, cash: 0 }).toEqual({ ...before, money: 0, inv: 0, cash: 0 });
-  expect(after.money).toBeCloseTo(before.money, 0);
+  await page.reload(); await page.waitForFunction(() => window.minegame?.ui);
+  await page.evaluate(() => { minegame.start(true); minegame.setSpeed(0); });
+  expect(await read()).toEqual(before);
 });
 
-test("capital investido fica na empresa e não volta como lucro", async ({ page }) => {
+test("dois jogadores na mesma tela", async ({ page }) => {
   await begin(page);
-  const r = await page.evaluate(async () => {
-    const { settle } = await import("/src/sim/Labor.js");
-    const s = minegame.s; const you = s.you; you.money = 300;
-    const b = { id: 9999, type: "field", owner: you.id, done: true, workers: [], stock: {}, till: 0, recipe: null };
-    minegame.act.invest(b, 100); settle(s, b); settle(s, b);
-    const idle = { money: you.money, till: b.till, profit: b.profit };
-    b.till += 40; settle(s, b);
-    return { idle, money: you.money, till: b.till };
-  });
-  expect(r.idle).toEqual({ money: 200, till: 100, profit: 0 });
-  expect(r.money).toBe(240);
-  expect(r.till).toBe(100);
-});
-
-test("a sociedade evolui sozinha sem colapso econômico", async ({ page }) => {
-  test.setTimeout(180_000);
-  await page.goto("/tests/sim.html");
-  const s = await page.evaluate(async () => {
-    const { createSim } = await import("/tests/sim.js");
-    const sim = createSim(2);
-    for (let d = 0; d < 130; d++) { sim.advance(24); if (d % 10 === 0) await new Promise((r) => setTimeout(r)); }
-    return { era: sim.era, pop: sim.people.length, level: sim.market.level, hungry: sim.hungry, techs: sim.techs.size };
-  });
-  expect(s.era).toBeGreaterThanOrEqual(3);
-  expect(s.pop).toBeGreaterThan(30);
-  expect(s.level).toBeGreaterThan(0.3);
-  expect(s.level).toBeLessThan(3);
-  expect(s.hungry).toBeLessThan(0.15);
+  await page.evaluate(() => { minegame.join({ name: "Mira", sex: "f" }); });
+  await expect(page.locator("[data-seat]")).toHaveCount(2);
+  await page.waitForTimeout(400); await shot(page, "dois-jogadores");
+  expect(await page.evaluate(() => { minegame.part(); return minegame.seats.length; })).toBe(1);
 });

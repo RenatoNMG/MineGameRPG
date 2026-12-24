@@ -3,8 +3,7 @@ import { PROF_IDS, levelOf } from "../data/professions.js";
 import { ITEMS, FOODS } from "../data/items.js";
 import { needs } from "./Needs.js";
 import { clamp } from "../core/util.js";
-import { YEAR_DAYS } from "./time.js";
-import { have, put, take } from "./bag.js";
+import { have, take } from "./bag.js";
 import { leaveJob } from "./Labor.js";
 
 /* PESSOAS — identidade, necessidades, compras, laços, famílias, nascimento e morte. O jogador é uma delas. */

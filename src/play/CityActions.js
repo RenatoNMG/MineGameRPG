@@ -11,7 +11,7 @@ import { levelOf } from "../data/professions.js";
 import { accepts, hire, leave, fire, slotsOf, postOf, openings, assign, companiesList, appeal } from "../city/Work.js";
 import { shiftOf, dayOff, doShift } from "../city/Citizens.js";
 import { isShop, isOpen, onSale, priceOf, wares, costOf, sellTo, dineOut, useGood, arrange, fill, shelves } from "../city/Shops.js";
-import { source, book, repair, shut, partsCost } from "../city/Books.js";
+import { source, repair, shut, partsCost } from "../city/Books.js";
 import { sellOut, SHIFT, recipesFor, roomOf } from "../city/Industry.js";
 import { priceTag, rentOf, openSite, workSite, planPrice, isHome } from "../city/Homes.js";
 import { homePlan, workPlan } from "../city/Plan.js";

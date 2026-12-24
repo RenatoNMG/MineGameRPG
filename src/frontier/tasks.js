@@ -4,7 +4,7 @@ import { ITEMS, TOOLS } from "../data/items.js";
 import { BUILDINGS } from "../data/buildings.js";
 import { FURNITURE } from "../data/furniture.js";
 import { OBJECTS } from "../data/objects.js";
-import { have, put, take, total } from "../sim/bag.js";
+import { have, put, take } from "../sim/bag.js";
 import { goTo, doorOf } from "../sim/Agents.js";
 import { productivity, practice, bestTool, seasonMult } from "../sim/Labor.js";
 import { siteReady, deliver, checkDone } from "../sim/Growth.js";
@@ -35,6 +35,8 @@ function reach(s, p, key, x, y, near = NEAR) {
 const doorway = (s, p, b) => reach(s, p, "b" + b.id, ...doorOf(b), 1);
 const cargo = (p) => Object.entries(p.inv).filter(([id]) => !ITEMS[id].tool && ITEMS[id].cat !== "equip");
 const weight = (p) => cargo(p).reduce((n, [, q]) => n + q, 0);
+/** Hora de levar ao estoque: mãos cheias ou fim do expediente. */
+const heavy = (s, p) => p.full || weight(p) >= LOAD || (s.hour > 15.4 && weight(p) > 3);
 /** Quantos de uma mesma equipe têm quem os organize. */
 export const boost = (s, p) => (s.managed?.[p.boss] >= s.day ? 1.12 : 1);
 export const strength = (s, p, prof) => productivity(s, p, prof) * boost(s, p) * 0.9;
@@ -71,7 +73,7 @@ export function seek(s, p, item, strongest) {
   const n = s.world.nearestNode(g.node, x, y, s.claimed, 1700) || (loose && s.world.nearestNode(loose, x, y, s.claimed, 1700)); return n || "não há mais por perto";
 }
 function gather(s, p, h, t) {
-  if (p.full || weight(p) >= LOAD) { p.full = true; unload(s, p); return; } if (t.max && haveIn(allBags(s, p.boss), t.item) >= t.max) { if (weight(p) > 1.5) { unload(s, p); return; } fail(p, "o estoque já tem bastante"); return; }
+  if (heavy(s, p)) { p.full = true; unload(s, p); return; } if (t.max && haveIn(allBags(s, p.boss), t.item) >= t.max) { if (weight(p) > 1.5) { unload(s, p); return; } fail(p, "o estoque já tem bastante"); return; }
   if (dig(s, p, h, t.item, equip(s, p, OBJECTS[GATHER[t.item].node].need || 0), strength(s, p, GATHER[t.item].prof)) === false) return;
 }
 /** Uma fatia de coleta de verdade. Serve a ajudantes e a moradores independentes. */
@@ -100,8 +102,8 @@ function craft(s, p, h, t) {
 
 /* ---------- Roça, curral e mina ---------- */
 function farm(s, p, h, t) {
-  const b = s.building(t.b); if (!b?.done) return fail(p, "o lugar não existe mais"); if (weight(p) >= LOAD || p.full) { p.full = true; unload(s, p); return true; }
-  const list = fieldRecipes(s, b); if (!list.length) return fail(p, "ninguém sabe o que plantar"); if (!list.some((r) => r.id === b.recipe)) b.recipe = b.order || list[0].id; const r = recipeById[b.recipe]; if (!seasonMult(s, r)) return fail(p, "nada cresce no inverno");
+  const b = s.building(t.b); if (!b?.done) return fail(p, "o lugar não existe mais"); if (heavy(s, p)) { p.full = true; unload(s, p); return true; }
+  const list = fieldRecipes(s, b); if (!list.length) return fail(p, "ninguém sabe o que plantar"); if (!list.some((r) => r.id === b.recipe)) b.recipe = (list.find((r) => r.id === b.order) || list[0]).id; const r = recipeById[b.recipe]; if (!seasonMult(s, r)) return fail(p, "nada cresce no inverno");
   const d = BUILDINGS[b.type]; const c = b.c + ((p.id * 3 + Math.floor(s.t * 0.7)) % d.w); const y = d.flat ? (b.r + 1 + (p.id % (d.h - 1)) + 0.6) * TILE : (b.r + d.h + 1) * TILE - 6; const at = reach(s, p, `f${b.id}:${c}`, (c + 0.5) * TILE, y, 0); if (at === null) return fail(p, "não consegue chegar lá"); if (!at) return true;
   for (const [id, q] of Object.entries(r.in)) if (have(b.stock, id) < q) put(b.stock, id, takeFrom(allBags(s, p.boss), id, q * 8)); if (!produce(s, p, b, { field: true, boost: boost(s, p) }, h)) return fail(p, "falta insumo ou espaço");
   for (const id of Object.keys(r.out)) if (b.stock[id]) put(p.inv, id, take(b.stock, id, b.stock[id])); return true;

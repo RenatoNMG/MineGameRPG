@@ -183,7 +183,7 @@ export class Renderer {
     if (!["sandpit", "salt", "herb", "claypit", "shoal", "branch", "pebble", "burrow"].includes(o.type)) this.shadow(o.x, o.y - 2, o.type === "tree" ? 20 : 14);
     const hide = you && o.type === "tree" && Math.abs(you.x - o.x) < 30 && you.y < o.y && you.y > o.y - 78;
     const k = o.shake > 0 ? Math.sin(o.shake * 70) * 3 : 0;
-    stamp(ctx, object(o.type, { v: o.v, season: s.season }, t), o.x + k, o.y, { alpha: hide ? 0.45 : 1 });
+    stamp(ctx, object(o.type, { v: o.v || 0, season: s.season }, t), o.x + k, o.y, { alpha: hide ? 0.45 : 1 });
   }
 
   person(p, game, t) {

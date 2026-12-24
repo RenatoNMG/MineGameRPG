@@ -2,6 +2,8 @@ import { TILE, clamp } from "../core/util.js";
 import { goTo } from "../sim/Agents.js";
 import { cabinPlan, workPlan } from "../city/Plan.js";
 import { openSite, workSite, styleOf, familyOf, isHome } from "../city/Homes.js";
+import { startSite, checkDone, costOf } from "../sim/Growth.js";
+import { BUILDINGS } from "../data/buildings.js";
 import { ITEMS } from "../data/items.js";
 import { KIND, PLANTS, SHOPS } from "../data/companies.js";
 import { companiesList } from "../city/Work.js";
@@ -54,6 +56,14 @@ export function openStall(s) {
   if (land.area) { const v = p.money * 0.15; const seed = p.money * 0.5; p.money -= v + seed; s.gov.collect(v); land.owner = p.id; land.till += seed; s.startBiz(land, kind, p); s.log(`${p.name} reabriu as portas de um ponto fechado.`, "build"); return; }
   const made = workPlan(land, { ...def, rnd: s.rnd, size: 0.55 }); const list = rough(s.adapt(made.plan.pieces(land), land)); const v = Math.min(p.money * 0.15, s.zoneLand(land)); const purse = p.money * 0.6; p.money -= v + purse; s.gov.collect(v); land.owner = p.id; land.land = v;
   openSite(s, land, list, "work", purse, { payer: p.id, self: p.id, roof: made.roof, biz: kind }); s.log(`${p.name} vai abrir: ${def.name}. Está erguendo o lugar com as próprias mãos.`, "build");
+}
+/** Obras de todos: com gente bastante e dinheiro na caixa comum, o próprio povo ergue o que falta. */
+const NEEDS = [["market", 14], ["plaza", 20], ["school", 28], ["clinic", 36], ["hall", 44], ["townhall", 54]];
+export function commons(s) {
+  if (!s.settled) return; const free = s.adults().filter((p) => calm(s, p) && p.age < 65).length;
+  const now = s.buildings.find((b) => b.common && !b.done); if (now) { now.work = Math.max(0, now.work - Math.min(6, free) * 1.2); checkDone(s, now); return; }
+  if (s.day % 4) return; const next = NEEDS.find(([type, pop]) => s.people.length >= pop && s.knowsBuild(type) && !s.buildings.some((b) => b.type === type || (type === "market" && b.type === "hall"))); if (!next) return;
+  const cost = costOf(s, next[0]); if (s.gov.cash < cost * 1.3) return; const at = s.world.findSite(next[0], s.rnd); if (!at) return; s.gov.pay(cost); const b = startSite(s, next[0], at.c, at.r, "town"); b.need = {}; b.common = true; s.log(`O povoado juntou dinheiro e começou uma obra: ${BUILDINGS[next[0]].name.toLowerCase()}.`, "build");
 }
 /** Num fim de mundo, pouca coisa basta. Conforme o povoado cresce, as pessoas passam a querer mais. */
 export const ease = (s) => 19 * (1 - clamp((s.people.length - 8) / 50, 0, 1));

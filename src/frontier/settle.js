@@ -1,5 +1,5 @@
 import { TILE, clamp } from "../core/util.js";
-import { BUILDINGS } from "../data/buildings.js";
+import { BUILDINGS, sizeOf } from "../data/buildings.js";
 import { GATHER } from "../data/recipes.js";
 import { ITEMS, FOODS } from "../data/items.js";
 import { OBJECTS } from "../data/objects.js";
@@ -62,8 +62,9 @@ export function openLots(s) {
 }
 function findLot(s, z) {
   const w = s.world; const d = BUILDINGS[z.plot]; const { center: o } = w; const a0 = s.rnd() * 6.28;
+  const mine = s.buildings.filter((b) => s.person(b.owner)?.you && (b.lot || BUILDINGS[b.type].gen)); const near = (c, r) => mine.some((b) => { const q = sizeOf(b); return c < b.c + q.w + 7 && c + d.w > b.c - 7 && r < b.r + q.h + 6 && r + d.h > b.r - 6; }); // Ninguém cerca as oficinas de quem fundou o lugar.
   const far = z.to + Math.min(44, s.buildings.length * 0.9); // A vila se espalha à medida que enche.
-  for (let rad = z.from; rad < far; rad += 1.5) for (let i = 0; i < 14; i++) { const a = a0 + (i / 14) * 6.283; const c = Math.round(o.c + Math.cos(a) * rad - d.w / 2); const r = Math.round(o.r + Math.sin(a) * rad * 0.85 - d.h / 2); if (w.canPlace(z.plot, c, r) && w.finder.find(o.c, o.r + 2, c + (d.w >> 1), r + d.h, 1)) return { c, r }; } return null;
+  for (let rad = z.from; rad < far; rad += 1.5) for (let i = 0; i < 14; i++) { const a = a0 + (i / 14) * 6.283; const c = Math.round(o.c + Math.cos(a) * rad - d.w / 2); const r = Math.round(o.r + Math.sin(a) * rad * 0.85 - d.h / 2); if (w.canPlace(z.plot, c, r) && !near(c, r) && w.finder.find(o.c, o.r + 2, c + (d.w >> 1), r + d.h, 1)) return { c, r }; } return null;
 }
 export function migrate(s) {
   if (!s.settled) return; const free = s.buildings.filter((b) => ["poor", "work"].includes(b.zone) && b.owner === "town" && !b.site && !s.people.some((p) => p.home === b.id)).length; const jobs = s.workplaces().reduce((n, b) => n + openings(s, b), 0); const loose = s.adults().filter((p) => !p.you && p.boss == null).length;
