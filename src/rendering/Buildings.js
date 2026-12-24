@@ -5,7 +5,8 @@ import { BUILDINGS } from "../data/buildings.js";
 
 /* CONSTRUÇÕES — montadas por peças (parede, telhado, janela, chaminé, placa). Um tipo novo só precisa de uma linha em LOOK. */
 const LOOK = {
-  shelter: { shape: "tent" },
+  shelter: { shape: "tent" }, waterwheel: { shape: "wheel" }, windmill: { shape: "sails" }, turbine: { wall: "concrete", shape: "block", tall: 40, windows: 1, wheel: 1 },
+  steamhouse: { wall: "brick", shape: "saw", roof: "#4a4650", tall: 52, windows: 1, chimney: 2, forge: 1 }, dynamo: { wall: "brick", shape: "saw", roof: "#4d5058", tall: 60, windows: 1, chimney: 4 },
   house: { wall: "mud", roof: "#b08a45", tall: 42, windows: 1 },
   townhouse: { wall: "brick", roof: "#4f6272", tall: 58, windows: 2, chimney: 1 },
   apartment: { wall: "concrete", shape: "block", tall: 92, windows: 5 },
@@ -54,6 +55,10 @@ function draw(type) {
     p(18, 42, 1, 8, "#8b8f96"); p(W - 19, 42, 1, 8, "#8b8f96"); p(15, 45, W - 30, 1, "#5f3d22"); p(17, 34, 12, 8, "#6d7780"); p(18, 32, 10, 3, "#e08a4c"); p(18, 41, 3, 3, "#2a2432"); p(25, 41, 3, 3, "#2a2432");
     p(W - 13, 26, 3, 4, "#ffd27a");
   });
+  if (L.shape === "wheel") return sprite(W, 54, (p) => {
+    wall(p, "stone", 16, 26, W - 18, 28); for (let y = 0; y < 15; y++) p(14 - y * 0.2 + (14 - y) * 0.6, 13 + y, W - 14 - (14 - y) * 1.1, 1, y % 5 === 4 ? "#5f3d22" : "#7a5230"); door(p, 30, 40, 8, 14); pane(p, 20, 36, 5, 6);
+  });
+  if (L.shape === "sails") return sprite(W, 66, (p) => { for (let y = 0; y < 42; y++) { const w = 18 + y * 0.42; p(W / 2 - w / 2, 24 + y, w, 1, y % 6 === 5 ? "#8f8468" : "#cdbf9c"); p(W / 2 + w / 2 - 4, 24 + y, 4, 1, "#a89a78"); } for (let y = 0; y < 11; y++) p(W / 2 - 3 - y * 0.75, 13 + y, 6 + y * 1.5, 1, y % 4 === 3 ? "#5f3d22" : "#7a4d2a"); door(p, W / 2 - 4, 52, 8, 14); pane(p, W / 2 - 3, 36, 6, 6); });
   if (L.shape === "stalls") return sprite(W, 40, (p) => {
     for (const [x, c, id] of [[0, "#c8483e", 0], [22, "#d9a23c", 1], [44, "#4d8a8f", 2]]) {
       p(x + 1, 10, 2, 28, "#5f422c"); p(x + 15, 10, 2, 28, "#5f422c");
@@ -91,19 +96,28 @@ export function drawBuilding(ctx, b, o, t, season, alpha) {
   const d = BUILDINGS[b.type];
   if (b.next || !b.done) site(ctx, b, d, t);
   if (!b.done) return;
-  if (d.flat) { ground(ctx, b, d, t, season); return; }
+  if (d.flat) { ground(ctx, b, d, t, season, o); return; }
   stamp(ctx, buildingSprite(b.type), o.x, o.y + 2, { alpha });
-  const L = LOOK[b.type];
+  const L = LOOK[b.type]; const on = b.spin ?? 1;
+  if (L.shape === "wheel" || L.wheel) turning(ctx, o.x - (L.wheel ? 0 : 38), o.y - (L.wheel ? 14 : 30), L.wheel ? 14 : 30, 8, t * on * 1.3, false, alpha);
+  if (L.shape === "sails") turning(ctx, o.x, o.y - 92, 46, 4, t * on * 1.1, true, alpha);
   if (L.sign) { ctx.globalAlpha = alpha; ctx.fillStyle = "#3a2a20"; ctx.fillRect(o.x + 18, o.y - 52, 20, 20); ctx.fillStyle = "#c79a5c"; ctx.fillRect(o.x + 20, o.y - 50, 16, 16); ctx.drawImage(itemIcon(L.sign), Math.round(o.x + 19), Math.round(o.y - 51), 18, 18); ctx.globalAlpha = 1; }
+}
+/** Rodas e pás: giram conforme a força que geram. */
+function turning(ctx, x, y, r, n, a, sails, alpha) {
+  ctx.save(); ctx.globalAlpha *= alpha; ctx.translate(Math.round(x), Math.round(y)); ctx.rotate(a);
+  if (!sails) { ctx.strokeStyle = "#3a2416"; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(0, 0, r - 3, 0, 7); ctx.stroke(); ctx.strokeStyle = "#8d5f35"; ctx.lineWidth = 3; ctx.stroke(); }
+  for (let i = 0; i < n; i++) { ctx.rotate((Math.PI * 2) / n); ctx.fillStyle = "#5f3d22"; ctx.fillRect(-2, 0, 4, r); if (sails) { ctx.fillStyle = "#e6dcc0"; ctx.fillRect(2, 10, 12, r - 12); ctx.fillStyle = "#a89a78"; for (let k = 16; k < r - 4; k += 8) ctx.fillRect(2, k, 12, 1); } else { ctx.fillStyle = "#b98348"; ctx.fillRect(-6, r - 7, 12, 5); } }
+  ctx.fillStyle = "#24282d"; ctx.fillRect(-4, -4, 8, 8); ctx.restore();
 }
 /** Bocas de chaminé em coordenadas do mundo. */
 export function chimneys(b, o) {
-  const L = LOOK[b.type]; const n = L?.chimney || 0;
+  const L = LOOK[b.type]; const n = L?.chimney || 0; if (L?.shape === "sails") return [];
   if (!n) return [];
   const W = BUILDINGS[b.type].w * 16 - 2; const H = L.tall + 18;
   return Array.from({ length: n }, (_, i) => [o.x - W + (W - 9 - i * 13) * 2, o.y - (H - (L.shape === "saw" ? 0 : 6)) * 2]);
 }
-export const lit = (type) => { const L = LOOK[type]; return L && !L.shape?.match(/tent|mine|stalls/) ? L.tall : 0; };
+export const lit = (type) => { const L = LOOK[type]; return L && !L.shape?.match(/tent|mine|stalls|wheel|sails/) ? L.tall : 0; };
 
 function site(ctx, b, d) {
   const x = b.c * 32; const y = b.r * 32; const w = d.w * 32; const h = d.h * 32;
@@ -114,6 +128,7 @@ function site(ctx, b, d) {
     // A obra sobe conforme o trabalho avança.
     if (!def.flat && k > 0.05) { const spr = buildingSprite(b.next || b.type); const cut = Math.max(2, Math.floor(spr.height * k)); ctx.globalAlpha = 0.85; ctx.drawImage(spr, 0, spr.height - cut, spr.width, cut, Math.round(x + w / 2 - spr.width), Math.round(y + h - cut * 2), spr.width * 2, cut * 2); ctx.globalAlpha = 1; }
   }
+  if (d.w === 1) { ctx.fillStyle = "#c79a5c"; ctx.fillRect(x + 5, y + h - 12, 22, 4); return; }
   ctx.fillStyle = "#8d5f35";
   for (let i = 0; i <= d.w; i++) ctx.fillRect(x + 2 + i * ((w - 8) / d.w), y + h - 46, 4, 44);
   ctx.fillStyle = "#c79a5c"; ctx.fillRect(x, y + h - 40, w, 4); ctx.fillRect(x, y + h - 20, w, 4);
@@ -122,7 +137,12 @@ function site(ctx, b, d) {
 }
 
 const CROPS = [["#7fae52", 5], ["#a9b64a", 9], ["#e0b648", 11], ["#8a7a52", 3]];
-function ground(ctx, b, d, t, season) {
+const flame = (t, big) => { const f = Math.floor(t * 8) % 4; return cached(`flame:${f}:${big}`, () => sprite(14, 17, (p) => { const h = [0, 2, 1, 3][f] * big; p.oval(6.5, 11 - h / 2, 4 * big, 4 * big + h / 2, "#e8702a"); p.oval(6.5 + (f % 2), 12 - h / 2, 2.6 * big, 3.4 * big, "#ffb53c"); p.oval(6.5, 13, 1.4, 1.6, "#fff2b0"); if (big > 0.8) p(4 + f, 2, 1, 2, "#e8702a"); }, null)); };
+const pit = (stone) => cached("pit" + stone, () => sprite(18, 9, (p) => { if (stone) { p.oval(8.5, 4.5, 8.5, 4, "#7b7f78"); p.oval(8.5, 4, 6, 2.4, "#2a2220"); for (const [x, y] of [[1, 3], [5, 0], [11, 0], [15, 3], [12, 6], [5, 6]]) p(x, y, 3, 2, "#a4a89f"); } else { p.oval(8.5, 5, 6, 3, "#2a2220"); for (const x of [0, 5, 11, 15]) p(x, 5 + (x % 2), 2, 2, "#7b7f78"); } p.line(4, 3, 12, 6, "#7a4d2a", 2); p.line(12, 3, 5, 6, "#5f3a20", 2); }));
+const post = (kind) => cached("post" + kind, () => (kind === "pole" ? sprite(16, 44, (p) => { p(7, 0, 3, 44, "#6b4a34"); p(7, 0, 1, 44, "#8d6a4c"); p(1, 5, 15, 2, "#6b4a34"); for (const x of [2, 13]) p(x, 2, 2, 3, "#cfe6ea"); }) : sprite(13, 15, (p) => { p(1, 4, 3, 11, "#7a5230"); p(9, 4, 3, 11, "#7a5230"); p(0, 3, 13, 3, "#b98348"); p.oval(6, 4, 3.4, 3.4, "#69747f"); p.oval(6, 4, 1.4, 1.4, "#e3ebf0"); })));
+function ground(ctx, b, d, t, season, o) {
+  if (d.fire) { stamp(ctx, pit(b.type === "hearth"), o.x, o.y - 2); if (b.fuel > 0.02) stamp(ctx, flame(t + b.id, b.fuel > 6 ? 1 : b.fuel > 2 ? 0.8 : 0.55), o.x, o.y - 8); return; }
+  if (d.pole || d.post) { stamp(ctx, post(d.pole ? "pole" : "post"), o.x, o.y - 2); return; }
   const x = b.c * 32; const y = b.r * 32; const w = d.w * 32; const h = d.h * 32;
   const rail = (yy) => { ctx.fillStyle = "#8d5f35"; for (let i = 0; i <= d.w * 2; i++) ctx.fillRect(x + i * ((w - 4) / (d.w * 2)), yy - 12, 4, 14); ctx.fillStyle = "#c79a5c"; ctx.fillRect(x, yy - 9, w, 3); ctx.fillRect(x, yy - 3, w, 2); };
   if (b.type === "plaza") {

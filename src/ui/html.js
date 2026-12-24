@@ -11,7 +11,7 @@ export const num = (v, d = 0) => (v || 0).toLocaleString("pt-BR", { maximumFract
 export const qty = (v) => (v >= 10 ? num(Math.floor(v)) : num(Math.floor(v * 10) / 10, 1));
 export const icon = (id, cls = "") => `<img class="${cls}" src="${itemUrl(id)}" alt="" draggable="false">`;
 export const face = (p, era) => { const c = portrait(p, era); return `<img class="face" src="${cached("face:" + p.id + era + Math.floor(p.age / 14) + p.prof, () => c.toDataURL())}" alt="" draggable="false">`; };
-const FLAT = { plotS: "wood", plotM: "plank", plotL: "brick", field: "grain", farm: "grain", pasture: "wool", plaza: "stone" };
+const FLAT = { plotS: "wood", plotM: "plank", plotL: "brick", field: "grain", farm: "grain", pasture: "wool", plaza: "stone", campfire: "charcoal", hearth: "stone", forestry: "wood", pole: "wire", shaftpost: "shaft" };
 export const pic = (type) => (BUILDINGS[type].flat ? icon(FLAT[type]) : `<img src="${cached("bu:" + type, () => buildingSprite(type).toDataURL())}" alt="" draggable="false">`);
 /** Botão de comando: `cmd` é a chave em commands.js e `d` vira data-*. `why` explica por que está bloqueado. */
 export const btn = (label, cmd, d = {}, { off = false, why = "", cls = "" } = {}) => `<button class="${cls}" data-do="${cmd}" ${Object.entries(d).map(([k, v]) => `data-${k}="${esc(v)}"`).join(" ")} ${off ? 'aria-disabled="true"' : ""} ${why ? `title="${esc(why)}"` : ""}>${label}</button>`;

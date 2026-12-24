@@ -1,41 +1,43 @@
 /*
  * CONSTRUÇÕES — somente dados.
  * w,h: tiles. cost: materiais. coin: mão de obra paga a quem constrói (em preço de referência).
- * work: horas de obra. jobs: vagas. from: melhora de. per: uma para cada N habitantes (plano do conselho).
+ * work: horas de obra. jobs: vagas. from: melhora de. near: precisa ficar junto à serra ou à água.
+ * gen: fonte de força (kind "m" eixo, "e" eletricidade; burn: carvão por hora em plena carga).
  */
 const b = (id, name, group, w, h, desc, extra) => ({ id, name, group, w, h, desc, jobs: 0, housing: 0, ...extra });
 
 export const BUILDINGS = Object.fromEntries([
-  b("shelter", "Abrigo", "Moradia", 3, 3, "Peles e galhos. Abriga 4 pessoas.", { cost: { wood: 10, fiber: 6 }, coin: 6, work: 9, housing: 4, rent: 0.5 }),
-  b("house", "Casa", "Moradia", 3, 3, "Paredes de barro e madeira. Abriga 6.", { cost: { wood: 18, stone: 8, clay: 8 }, coin: 24, work: 20, housing: 6, rent: 0.9, tech: "housing", from: "shelter", comfort: 5 }),
-  b("townhouse", "Sobrado", "Moradia", 3, 3, "Tijolo e tábua. Abriga 10.", { cost: { brick: 18, plank: 14 }, coin: 60, work: 34, housing: 10, rent: 1.4, tech: "masonry", from: "house", comfort: 10 }),
-  b("apartment", "Prédio", "Moradia", 3, 3, "Concreto e aço. Abriga 24.", { cost: { concrete: 28, steel: 8, plank: 8 }, coin: 220, work: 70, housing: 24, rent: 2, tech: "concrete", from: "townhouse", comfort: 15 }),
+  b("shelter", "Abrigo", "Moradia", 3, 3, "Galhos e fibra trançada. Duas pessoas dormem fora do vento.", { cost: { wood: 12, fiber: 8 }, coin: 6, work: 5, housing: 2, comfort: 1, rent: 0.3 }),
 
-  b("field", "Roça", "Campo", 4, 3, "Grãos, hortaliças e linho. Segue as estações.", { cost: { wood: 6 }, coin: 6, work: 7, jobs: 2, prof: "agricultor", tech: "seeds", per: 9, flat: true }),
-  b("farm", "Fazenda", "Campo", 4, 3, "Roça com arado e celeiro: 3 vagas e 35% mais produção.", { cost: { plank: 12, ironBar: 3 }, coin: 50, work: 24, jobs: 3, prof: "agricultor", tech: "rotation", from: "field", at: "field", bonus: 1.35, per: 9, flat: true }),
-  b("pasture", "Curral", "Campo", 4, 3, "Galinhas e rebanho. Consome grãos.", { cost: { wood: 18, fiber: 4 }, coin: 14, work: 14, jobs: 2, prof: "criador", tech: "husbandry", per: 17, flat: true }),
+  b("field", "Roça", "Campo", 4, 3, "Grãos, hortaliças e linho. Segue as estações.", { cost: { wood: 8, rope: 2 }, coin: 12, work: 9, jobs: 2, prof: "agricultor", flat: true }),
+  b("farm", "Fazenda", "Campo", 4, 3, "Roça com arado e celeiro: 3 vagas e metade a mais de produção.", { cost: { plank: 16, ironBar: 5, rope: 4 }, coin: 60, work: 24, jobs: 3, prof: "agricultor", from: "field", at: "field", bonus: 1.5, flat: true }),
+  b("pasture", "Curral", "Campo", 4, 3, "Galinhas e rebanho. Consome grãos.", { cost: { wood: 24, rope: 6 }, coin: 24, work: 16, jobs: 2, prof: "criador", flat: true }),
 
-  b("workshop", "Oficina", "Produção", 3, 3, "Ferramentas, cerâmica, tijolos, tábuas e móveis.", { cost: { wood: 18, stone: 10 }, coin: 20, work: 20, jobs: 2, prof: "artesao", tech: "crafts", per: 14 }),
-  b("weaver", "Tecelagem", "Produção", 3, 3, "Fibra e lã viram tecido e roupa.", { cost: { wood: 18, stone: 8 }, coin: 24, work: 20, jobs: 2, prof: "artesao", tech: "weaving", per: 24 }),
-  b("bakery", "Padaria", "Produção", 3, 3, "Moinho e forno: grãos viram pão, e a caça vira refeição.", { cost: { stone: 18, wood: 14, clay: 6 }, coin: 32, work: 24, jobs: 2, prof: "artesao", tech: "mill", per: 24 }),
-  b("mine", "Mina de Eldor", "Produção", 3, 3, "Pedra, cobre, ferro, carvão e cristal. Só junto à serra.", { cost: { wood: 24, stone: 8 }, coin: 36, work: 28, jobs: 3, prof: "minerador", tech: "mining", per: 20, near: "ridge" }),
-  b("smithy", "Ferraria", "Produção", 3, 3, "Funde metal e forja ferramentas.", { cost: { stone: 22, wood: 12, clay: 8 }, coin: 40, work: 28, jobs: 2, prof: "ferreiro", tech: "mining", per: 26 }),
-  b("factory", "Fábrica", "Produção", 5, 4, "Aço, máquinas e produção em escala. 5 vagas.", { cost: { brick: 40, steel: 8, plank: 16 }, coin: 180, work: 70, jobs: 5, prof: "ferreiro", tech: "steam", bonus: 1.7, per: 28 }),
-  b("lab", "Centro de tecnologia", "Produção", 4, 3, "Eletrônicos e pesquisa.", { cost: { concrete: 20, steel: 8, machine: 6 }, coin: 260, work: 70, jobs: 2, prof: "artesao", tech: "electronics", study: 14, bonus: 1.5, per: 55 }),
+  b("mine", "Mina de Eldor", "Produção", 3, 3, "Pedra, cobre, ferro, carvão e cristal. Só junto à serra.", { cost: { plank: 24, stone: 20, rope: 8 }, coin: 60, work: 36, jobs: 3, prof: "minerador", near: "ridge" }),
 
-  b("market", "Feira", "Comércio", 4, 3, "Barracas fixas: margens menores e mais espaço.", { cost: { wood: 22, fiber: 10 }, coin: 20, work: 20, jobs: 1, prof: "comerciante", tech: "currency", max: 1, spread: -0.05, storage: 200, public: true }),
-  b("hall", "Mercado coberto", "Comércio", 4, 3, "Pedra e tábua: margens ainda menores.", { cost: { brick: 26, plank: 18 }, coin: 90, work: 44, jobs: 2, prof: "comerciante", tech: "guilds", from: "market", max: 1, spread: -0.09, storage: 600, public: true }),
-  b("depot", "Depósito", "Comércio", 3, 3, "Comida estraga menos. Se for seu, você carrega mais 150.", { cost: { wood: 22, stone: 10 }, coin: 18, work: 18, tech: "storage", per: 40, storage: 300 }),
+  b("campfire", "Fogueira", "Moradia", 1, 1, "Calor, luz e comida assada. Precisa de lenha: sem ela, apaga.", { cost: { wood: 4, stone: 2 }, coin: 0, work: 0.6, flat: true, fire: 24 }),
+  b("hearth", "Fogueira de pedras", "Moradia", 1, 1, "O anel de pedras guarda o calor: cabe mais lenha e ela dura o dobro.", { cost: { stone: 14, clay: 4 }, coin: 0, work: 3, flat: true, fire: 72, from: "campfire" }),
 
-  b("plaza", "Praça", "Público", 3, 3, "Ponto de encontro: alegria e amizades.", { cost: { stone: 20, wood: 6 }, coin: 14, work: 14, tech: "housing", per: 45, flat: true, joy: 6, public: true }),
-  b("school", "Escola", "Público", 4, 3, "Professores geram conhecimento e jovens aprendem ofícios.", { cost: { plank: 16, brick: 14 }, coin: 60, work: 36, jobs: 2, prof: "administrador", tech: "writing", per: 45, study: 9, public: true }),
-  b("townhall", "Prefeitura", "Público", 4, 3, "Impostos bem cobrados e governo. Libera o painel de administração.", { cost: { stone: 28, plank: 16, brick: 12 }, coin: 90, work: 44, jobs: 1, prof: "administrador", tech: "law", max: 1, per: 25, study: 4, public: true }),
-  b("clinic", "Casa de cura", "Público", 3, 3, "Produz remédios e reduz mortes.", { cost: { brick: 14, plank: 10 }, coin: 50, work: 30, jobs: 1, prof: "artesao", tech: "medicine", per: 50, health: 0.35 }),
-  b("power", "Usina", "Público", 4, 4, "Queima carvão e dá 30% mais produção a toda a cidade.", { cost: { brick: 30, steel: 14, machine: 8 }, coin: 300, work: 80, jobs: 2, prof: "ferreiro", tech: "electricity", max: 1, per: 60, public: true }),
-  b("forestry", "Floresta de corte", "Campo", 4, 3, "Árvores plantadas para virar madeira.", { cost: { wood: 6 }, coin: 20, work: 10, jobs: 3, prof: "coletor", flat: true, city: true }),
-  b("plotS", "Terreno pequeno", "Terreno", 9, 8, "Chão livre para erguer parede por parede.", { cost: {}, coin: 4, work: 0, lot: true, flat: true }),
-  b("plotM", "Terreno médio", "Terreno", 12, 10, "Espaço para uma casa com vários cômodos.", { cost: {}, coin: 9, work: 0, lot: true, flat: true }),
-  b("plotL", "Terreno grande", "Terreno", 16, 13, "Para uma mansão, uma loja ou uma fábrica.", { cost: {}, coin: 18, work: 0, lot: true, flat: true })
+  b("depot", "Depósito", "Comunidade", 3, 3, "Guarda 400 unidades. Os ajudantes trazem tudo para cá, e aqui a comida estraga menos.", { cost: { plank: 20, stone: 14, rope: 4 }, coin: 20, work: 20, store: 400 }),
+  b("market", "Posto de troca", "Comunidade", 4, 3, "Um lugar fixo de comércio: mascates passam todo dia, com preços menos cruéis.", { cost: { plank: 30, stone: 16, rope: 8 }, coin: 40, work: 34, jobs: 1, prof: "comerciante", max: 1, public: true }),
+  b("hall", "Mercado coberto", "Comunidade", 4, 3, "Pedra e tijolo: margens menores e mais espaço para mercadoria.", { cost: { brick: 60, plank: 30, nail: 40 }, coin: 120, work: 60, jobs: 2, prof: "comerciante", from: "market", max: 1, public: true }),
+  b("plaza", "Praça", "Comunidade", 3, 3, "Ponto de encontro: alegria e amizades.", { cost: { stone: 40, plank: 6 }, coin: 14, work: 16, flat: true, public: true }),
+  b("school", "Escola", "Comunidade", 4, 3, "Quem estuda aprende o ofício mais depressa e acerta mais nas experiências.", { cost: { plank: 30, brick: 30, glass: 6, book: 2 }, coin: 90, work: 44, jobs: 2, prof: "administrador", max: 1, public: true }),
+  b("clinic", "Casa de cura", "Comunidade", 3, 3, "Trata doentes e reduz mortes.", { cost: { plank: 20, brick: 30, glass: 4, medicine: 4 }, coin: 90, work: 40, jobs: 1, prof: "artesao", max: 1, public: true }),
+  b("townhall", "Prefeitura", "Comunidade", 4, 3, "Impostos, cofre público e regras para todos.", { cost: { stone: 60, plank: 40, brick: 40, glass: 8 }, coin: 160, work: 60, jobs: 1, prof: "administrador", max: 1, public: true }),
+
+  b("waterwheel", "Roda d’água", "Energia", 3, 3, "O rio gira o eixo de dia e de noite. No inverno, gira menos.", { cost: { plank: 40, shaft: 4, gear: 8, stone: 30, rope: 8 }, coin: 60, work: 40, near: "water", gen: { kind: "m", out: 3 } }),
+  b("windmill", "Cata-vento", "Energia", 3, 3, "Força de graça, quando o vento quer.", { cost: { plank: 36, cloth: 12, shaft: 3, gear: 8, stone: 16 }, coin: 60, work: 40, gen: { kind: "m", out: 2.6, wind: true } }),
+  b("steamhouse", "Casa da caldeira", "Energia", 3, 3, "Queima carvão e faz girar uma fábrica inteira.", { cost: { brick: 60, steel: 14, pipe: 12, machine: 6, bearing: 6 }, coin: 160, work: 70, gen: { kind: "m", out: 9, burn: 0.9 } }),
+  b("dynamo", "Usina de vapor", "Energia", 4, 4, "Vapor que vira eletricidade. Bebe carvão sem parar.", { cost: { brick: 90, steel: 30, wire: 60, machine: 14, pipe: 16, bearing: 10 }, coin: 320, work: 110, gen: { kind: "e", out: 16, burn: 1.8 } }),
+  b("turbine", "Turbina do rio", "Energia", 3, 3, "Eletricidade da correnteza, sem queimar nada.", { cost: { concrete: 30, steel: 20, wire: 50, machine: 10, bearing: 10 }, coin: 260, work: 90, near: "water", gen: { kind: "e", out: 8 } }),
+  b("pole", "Poste", "Energia", 1, 1, "Leva a eletricidade mais longe.", { cost: { wood: 6, wire: 6 }, coin: 4, work: 1.5, flat: true, pole: true }),
+  b("shaftpost", "Mancal", "Energia", 1, 1, "Apoio de eixo: leva a força da roda ou da caldeira mais longe.", { cost: { shaft: 2, plank: 3, gear: 1 }, coin: 4, work: 2, flat: true, post: true }),
+
+  b("forestry", "Floresta de corte", "Campo", 4, 3, "Árvores plantadas para virar madeira.", { cost: { wood: 10, rope: 2 }, coin: 20, work: 12, jobs: 3, prof: "coletor", flat: true }),
+  b("plotS", "Terreno pequeno", "Terreno", 9, 8, "Chão cercado para erguer parede por parede.", { cost: { wood: 6, rope: 1 }, coin: 4, work: 0, lot: true, flat: true }),
+  b("plotM", "Terreno médio", "Terreno", 12, 10, "Espaço para uma oficina ou uma casa com vários cômodos.", { cost: { wood: 14, rope: 3 }, coin: 9, work: 0, lot: true, flat: true }),
+  b("plotL", "Terreno grande", "Terreno", 16, 13, "Para uma fábrica de verdade.", { cost: { plank: 24, rope: 6 }, coin: 18, work: 0, lot: true, flat: true })
 ].map((x) => [x.id, x]));
 /** Imóveis de peças (b.lot) têm o tamanho do próprio terreno; os demais, o do tipo. */
 export const sizeOf = (b) => ({ w: b.w || BUILDINGS[b.type].w, h: b.h || BUILDINGS[b.type].h });

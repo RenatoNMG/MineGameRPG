@@ -36,12 +36,12 @@ export class CityActions extends Actions {
   get driving() { return this.hasCar && this.onRoad; }
   /** De carro, o asfalto rende quase o dobro. */
   pace(road) { this.onRoad = road === 12; return this.driving ? 1.85 : 1; }
-  nearFire() { return false; }
 
   /* ---------- Onde estou ---------- */
   gap(b) { const z = sizeOf(b); const { you } = this; return Math.hypot(clamp(you.x, b.c * TILE, (b.c + z.w) * TILE) - you.x, clamp(you.y, b.r * TILE, (b.r + z.h) * TILE) - you.y); }
   near(b) { return !!b && this.gap(b) < 100; }
-  get hall() { return this.s.buildings.find((b) => b.pub === "hall"); }
+  get hall() { return this.s.buildings.find((b) => b.done && (b.type === "market" || b.type === "hall")); }
+  get townhall() { return this.s.buildings.find((b) => b.done && b.type === "townhall"); }
   /** Junto a um computador ou mesa de escritório próprios dá para cuidar de tudo à distância. */
   atDesk() { const { s, you } = this; const b = lotAt(s, you.x, you.y); return !!b && (you.home === b.id || s.bossId(b) === you.id) && (b.furn || []).some((o) => (FURNITURE[o.type].pc || FURNITURE[o.type].office) && Math.hypot((o.c + 0.5) * TILE - you.x, (o.r + 0.5) * TILE - you.y) < 100); }
   nearMarket() { return this.near(this.hall) || (this.s.techs.has("telecom") && this.atDesk()); }
@@ -65,7 +65,7 @@ export class CityActions extends Actions {
   /** Pedido do jogador: sem comida na mochila, mostra onde comprar. */
   askEat() {
     const { you } = this; if (you.food > 93 || FOODS.some((id) => you.inv[id] > 0.01)) return this.eat();
-    return this.findFood() ? null : you.money < 1 ? "Você não tem comida nem dinheiro. Faça um bico na Prefeitura." : "Você não tem comida, e nenhuma loja aberta tem algo que caiba no seu bolso.";
+    return this.findFood() ? null : you.money < 1 ? "Você não tem comida. Colha frutas, pesque ou cace." : "Você não tem comida, e nenhuma loja aberta tem algo que caiba no seu bolso.";
   }
 
   /* ---------- Bicos ---------- */
@@ -74,7 +74,7 @@ export class CityActions extends Actions {
   gigPay(q) { return q.hours * this.s.wageAvg * q.rate; }
   gig(_, d) {
     const { s, you, g } = this; const q = GIGS[d.id]; if (!q) return "Bico desconhecido.";
-    if (!this.near(this.hall)) return "Os bicos são distribuídos na Prefeitura."; if (this.gigsLeft() < 1) return "Acabaram os bicos de hoje. Volte amanhã.";
+    if (!this.near(this.townhall)) return "Os bicos são distribuídos na Prefeitura."; if (this.gigsLeft() < 1) return "Acabaram os bicos de hoje. Volte amanhã.";
     if (s.hour < 6 || s.hour > 20) return "A Prefeitura distribui bicos das 6h às 20h."; if (you.rest < 12) return "Descanse antes."; if (q.level && levelOf(you.xp[q.prof]) < q.level) return "Este bico pede experiência como administrador.";
     g.ui.closePanels(); this.usedGig();
     g.pass(q.hours, () => { const v = s.gov.pay(this.gigPay(q)); you.money += v; you.earned += v; s.finance("Bicos", v); you.xp[q.prof] = (you.xp[q.prof] || 0) + q.hours; you.rep += 0.2; g.count("odd", 1); g.sfx("coin"); g.toast(`${q.name}: ${g.coins(v)}.`); if (!g.tally.bought) this.findFood(); }, (h) => { you.rest = Math.max(0, you.rest - (q.rest / q.hours) * h); return you.rest > 2; }, false, q.name);
@@ -82,8 +82,8 @@ export class CityActions extends Actions {
   }
   /** Entrega: leva um pacote de verdade a um endereço, dentro do prazo. */
   parcel() {
-    const { s, you, g } = this; if (!this.near(this.hall)) return "As entregas saem da Prefeitura."; if (you.parcel) return "Você já leva um pacote."; if (this.gigsLeft() < 1) return "Acabaram os bicos de hoje.";
-    const far = (b) => Math.hypot(b.c - this.hall.c, b.r - this.hall.r); const list = s.buildings.filter((b) => b.area && !b.pub && b.doors?.length && far(b) > 18); const b = list[Math.floor(s.rnd() * list.length)]; if (!b) return "Nenhum pacote hoje.";
+    const { s, you, g } = this; if (!this.near(this.townhall)) return "As entregas saem da Prefeitura."; if (you.parcel) return "Você já leva um pacote."; if (this.gigsLeft() < 1) return "Acabaram os bicos de hoje.";
+    const far = (b) => Math.hypot(b.c - this.townhall.c, b.r - this.townhall.r); const list = s.buildings.filter((b) => b.area && b.doors?.length && b.owner !== you.id && far(b) > 8); const b = list[Math.floor(s.rnd() * list.length)]; if (!b) return "Nenhum pacote hoje.";
     this.usedGig(); const pay = s.wageAvg * (0.9 + far(b) / 28); you.parcel = { to: b.id, pay, until: s.t + 2.5 + far(b) / 30 }; you.mark = b.id; g.ui.closePanels(); g.toast(`Leve o pacote até ${s.nameOf(b)}. Siga a seta.`); return null;
   }
   deliver(b) {
@@ -93,7 +93,7 @@ export class CityActions extends Actions {
 
   /* ---------- Emprego ---------- */
   apply(b) {
-    const { s, you, g } = this; if (!b) return "Este lugar fechou."; if (this.mine(b)) return "A empresa é sua: ajude quando quiser."; if (!this.inTouch(b)) return "Candidate-se no local ou na Prefeitura.";
+    const { s, you, g } = this; if (!b) return "Este lugar fechou."; if (this.mine(b)) return "A empresa é sua: ajude quando quiser."; if (!this.inTouch(b)) return "Candidate-se no local ou no posto de troca.";
     const e = accepts(s, you, b); if (e) return e; if (!hire(s, you, b)) return "Não há vaga."; you.missed = 0; const [from, to] = shiftOf(b);
     g.sfx("quest"); g.toast(`Contratado como ${ROLES[you.job.role].toLowerCase()}. Turno das ${clock(from)} às ${clock(to)}.`); you.mark = b.id; return null;
   }
@@ -120,10 +120,10 @@ export class CityActions extends Actions {
     }, (h) => { you.rest = Math.max(0, you.rest - (b.site || !b.lot ? 2.9 : 2.1) * h); if (you.rest < 4 || you.food < 5) return false; if (!s.buildings.includes(b) || (b.site == null && role === "construtor")) return false; const q = slotOf(); if (!q) return false; const ok = b.site && !paid ? workSite(s, you, b, h) : doShift(s, you, b, q, h); done += h; if (!ok) idle += h; return true; }, false, `Trabalhando: ${ROLES[role].toLowerCase()}`);
     return null;
   }
-  whyIdle(b) { if (b.site) return b.site.why || "A obra ficou sem material."; if (b.dark) return "Sem luz: a empresa não pagou a conta."; if (total(b.stock) > roomOf(b)) return "O estoque está lotado."; return "Faltou insumo ou máquina funcionando para o turno todo."; }
+  whyIdle(b) { if (b.site) return b.site.why || "A obra ficou sem material."; if (!b.lot) return "Nada a colher agora, ou faltou insumo."; if (total(b.stock) > roomOf(b)) return "O estoque está lotado."; return "Faltou insumo ou máquina funcionando para o turno todo."; }
 
   /* ---------- Moradia ---------- */
-  rentBed(b) { const { s, you, g } = this; if (!this.inTouch(b)) return "Alugue no local ou na Prefeitura."; if (s.vacancy(b) < 1) return "Não há cama livre."; if (b.rentOut === false && b.owner !== "town") return "O dono não aluga."; const e = this.pay(rentOf(s, b), "Aluguel pago"); if (e) return `O primeiro dia é adiantado. ${e}`; s.pay(b.owner, rentOf(s, b), "Aluguéis"); you.home = b.id; you.arrears = 0; you.mark = b.id; g.sfx("quest"); g.toast(`Alugado: ${g.coins(rentOf(s, b))} por dia.`); return null; }
+  rentBed(b) { const { s, you, g } = this; if (!this.inTouch(b)) return "Alugue no local ou no posto de troca."; if (s.vacancy(b) < 1) return "Não há cama livre."; if (b.rentOut === false && b.owner !== "town") return "O dono não aluga."; const e = this.pay(rentOf(s, b), "Aluguel pago"); if (e) return `O primeiro dia é adiantado. ${e}`; s.pay(b.owner, rentOf(s, b), "Aluguéis"); you.home = b.id; you.arrears = 0; you.mark = b.id; g.sfx("quest"); g.toast(`Alugado: ${g.coins(rentOf(s, b))} por dia.`); return null; }
   leaveHome() { this.you.home = null; return null; }
   sleep() {
     const { s, you, g } = this; const outside = you.home == null || !this.near(s.building(you.home)); if (outside) you.restRate = 5.5; const cash = you.money; const e = super.sleep();
@@ -136,25 +136,25 @@ export class CityActions extends Actions {
   /* ---------- Imóveis ---------- */
   /** Quanto pedem por este lugar; null quando não está à venda. */
   askPrice(b) {
-    const { s } = this; if (b.pub || ["plaza", "power"].includes(b.type) || b.site || b.owner === this.you.id) return null; const o = s.person(b.owner); if (o?.you) return null;
+    const { s } = this; if (s.isPublic(b) || !b.done || (!b.lot && !BUILDINGS[b.type].jobs) || b.site || b.owner === this.you.id) return null; const o = s.person(b.owner); if (o?.you) return null;
     if (!b.lot) return (b.price || 900) * (o ? 1.5 : 1) + Math.max(0, b.profit || 0) * 12 + b.till; if (b.biz && b.tenant == null) return o ? priceTag(s, b) + Math.max(0, b.profit || 0) * 25 + 10 * s.unit : null;
     return priceTag(s, b) * (o && o.home === b.id ? 1.4 : 1);
   }
   buyPlace(b) {
-    const { s, you, g } = this; const v = this.askPrice(b); if (v == null) return "Não está à venda."; if (!this.inTouch(b)) return "Feche negócio no local ou na Prefeitura."; const e = this.pay(v, "Imóveis"); if (e) return e;
+    const { s, you, g } = this; const v = this.askPrice(b); if (v == null) return "Não está à venda."; if (!this.inTouch(b)) return "Feche negócio no local ou no posto de troca."; const e = this.pay(v, "Imóveis"); if (e) return e;
     const old = s.person(b.owner); if (old) { old.money += v; old.earned += v * 0.2; } else s.gov.collect(v); const firm = (b.biz || !b.lot) && b.tenant == null; b.owner = you.id; if (firm) for (const id of b.workers) { const p = s.person(id); if (p?.job) p.job.own = false; } else if (old && old.home === b.id) for (const p of s.people) if (p.home === b.id && (p === old || p.id === old.partner || p.guardian === old.id)) p.home = null;
     if (b.lot) { b.land = Math.max(b.land || 0, s.zoneLand(b)); b.rentOut ??= false; } g.sfx("quest"); s.log(`${you.name} comprou ${b.lot ? s.nameOf(b).toLowerCase() : BUILDINGS[b.type].name.toLowerCase()} em ${s.zoneName(b)}.`, "people"); return null;
   }
-  lease(b) { const { s, you } = this; if (!b.use || b.biz || b.site || b.tenant != null || !b.area || b.owner === you.id || (s.person(b.owner)?.you)) return "Não está para alugar."; if (!this.inTouch(b)) return "Alugue no local ou na Prefeitura."; const v = s.leaseOf(b) * 5; const e = this.pay(v, "Aluguel comercial"); if (e) return `Pedem 5 dias adiantados. ${e}`; s.pay(b.owner, v, "Aluguéis"); b.tenant = you.id; b.till = 0; b.leasedAt = s.day; return null; }
+  lease(b) { const { s, you } = this; if (!b.use || b.biz || b.site || b.tenant != null || !b.area || b.owner === you.id || (s.person(b.owner)?.you)) return "Não está para alugar."; if (!this.inTouch(b)) return "Alugue no local ou no posto de troca."; const v = s.leaseOf(b) * 5; const e = this.pay(v, "Aluguel comercial"); if (e) return `Pedem 5 dias adiantados. ${e}`; s.pay(b.owner, v, "Aluguéis"); b.tenant = you.id; b.till = 0; b.leasedAt = s.day; return null; }
   endLease(b) { if (b.biz) return "Feche a empresa primeiro."; b.tenant = null; b.vacantAt = this.s.day; return null; }
   sellBuilding(b) { const { s } = this; if (b.site) return "Termine ou pare a obra antes."; if (b.owner !== this.you.id) return "Não é seu."; if (b.biz && b.tenant == null) shut(s, b); const e = super.sellBuilding(b); if (!e && b.lot) b.rentOut = b.use ? undefined : true; return e; }
   /** Contrata uma empreiteira: planta pronta, material e mão de obra pagos pelo caixa da obra. */
   quote(b, kind, o = {}) {
     const { s } = this; const rnd = seededBy(b.id * 31 + (o.tier || 0) * 7 + (o.beds || 0)); const made = kind === "home" ? homePlan(b, { beds: o.beds || 2, tier: o.tier || 0, style: o.style || "rustico", rnd, full: !!o.full, hobby: "tv" }) : KIND(kind) ? workPlan(b, { ...KIND(kind), rnd, size: 0.85 }) : null; if (!made) return null;
-    const list = made.plan.pieces(b); return { list, roof: made.roof, cost: planPrice(s, list) * 1.2 };
+    const list = s.adapt(made.plan.pieces(b), kind === "home" ? null : b); return { list, roof: made.roof, cost: planPrice(s, list) * 1.2 };
   }
   contract(b, d) {
-    const { s, you, g } = this; if (!this.mine(b)) return "Você precisa ser dono do lugar."; if (b.site) return "Já há uma obra aqui."; if (b.area) return "Já há construção aqui. Use Construir e mobiliar."; if (!this.inTouch(b)) return "Contrate no local ou na Prefeitura.";
+    const { s, you, g } = this; if (!this.mine(b)) return "Você precisa ser dono do lugar."; if (b.site) return "Já há uma obra aqui."; if (b.area) return "Já há construção aqui. Use Construir e mobiliar."; if (!this.inTouch(b)) return "Contrate no local ou no posto de troca.";
     const q = this.quote(b, d.kind, { tier: +d.tier || 0, beds: +d.beds || 2, style: d.style }); if (!q) return "A planta não cabe neste terreno."; const e = this.pay(q.cost, "Obras e móveis"); if (e) return e;
     openSite(s, b, q.list, d.kind === "home" ? "home" : "work", q.cost, { payer: you.id, roof: q.roof, biz: d.kind === "home" ? null : d.kind }); g.sfx("build"); g.toast("Obra contratada: construtores chegam pela manhã. Você pode ajudar."); return null;
   }
@@ -201,7 +201,7 @@ export class CityActions extends Actions {
   dine(b) { const { s, you, g } = this; const id = SHOPS[b.biz.kind].items[0]; if (!this.near(b)) return "Entre primeiro."; if (you.food > 92) return "Você está satisfeito."; if (you.money < priceOf(s, b, id)) return "Dinheiro insuficiente."; if (!dineOut(s, you, b)) return isOpen(s, b) ? "A cozinha está sem comida pronta." : "Fechado: sem atendente no balcão."; g.count("bought", 1); g.sfx("eat"); return null; }
   buy(id, n) { const e = super.buy(id, n); if (!e && ITEMS[id].food) this.g.count("bought", 1); return e; }
   useItem(id) { const { s, you } = this; if ((ITEMS[id].want || ITEMS[id].heal) && have(you.inv, id) >= 0.98) { useGood(s, you, id); this.g.sfx("craft"); return null; } return super.useItem(id); }
-  treat() { const { s, you, g } = this; const b = s.buildings.find((x) => x.pub === "clinic"); if (!this.near(b)) return "Vá ao Posto de Saúde."; if (!b.workers.length) return "Não há profissional hoje."; if (!you.sick && you.health > 95) return "Você está bem."; const v = s.unit * 0.3; const e = this.pay(v, "Saúde"); if (e) return e; s.gov.collect(v); g.pass(1, () => { you.sick = 0; you.health = Math.min(100, you.health + 40); }, null, false, "Em atendimento"); return null; }
+  treat() { const { s, you, g } = this; const b = s.buildings.find((x) => x.done && x.type === "clinic"); if (!this.near(b)) return "Vá à casa de cura."; if (!b.workers.length) return "Não há profissional hoje."; if (!you.sick && you.health > 95) return "Você está bem."; const v = b.owner === you.id ? 0 : s.unit * 0.3; const e = this.pay(v, "Saúde"); if (e) return e; s.gov.collect(v); g.pass(1, () => { you.sick = 0; you.health = Math.min(100, you.health + 40); }, null, false, "Em atendimento"); return null; }
 
   /** Dinheiro entre pessoas: serve para o segundo jogador e para ajudar quem precisa. */
   giveMoney(_, d) { const { s, you, g } = this; const p = s.person(+d.p); if (!p) return "Quem?"; if (Math.hypot(p.x - you.x, p.y - you.y) > 110) return "Chegue mais perto."; const e = this.pay(+d.n, "Dado a alguém"); if (e) return e; p.money += +d.n; if (p.you) s.finance("Recebido de alguém", +d.n, p); bond(s, p, you, clamp((+d.n / s.unit) * 6, 1, 15)); g.sfx("coin"); return null; }

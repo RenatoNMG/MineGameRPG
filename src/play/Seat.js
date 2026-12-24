@@ -4,16 +4,15 @@ import { T } from "../world/tiles.js";
 import { body, remove, ADULT } from "../sim/People.js";
 import { Camera } from "../rendering/Camera.js";
 import { Renderer } from "../rendering/Renderer.js";
-import { Actions } from "./Actions.js";
-import { CityActions } from "./CityActions.js";
-import { GOALS } from "./goals.js";
-import { BUILDINGS } from "../data/buildings.js";
-import { eraOf } from "../data/eras.js";
-import { levelOf, PROFESSIONS } from "../data/professions.js";
+import { FrontierActions, defOf } from "./FrontierActions.js";
+import { scout } from "../frontier/explore.js";
+import { put } from "../sim/bag.js";
+import { ITEMS } from "../data/items.js";
+import { PROFESSIONS } from "../data/professions.js";
 import { UI } from "../ui/UI.js";
 
 /*
- * LUGAR À MESA — tudo o que é de UM jogador: personagem, câmera, tela, controles, interface, metas e obra em curso.
+ * LUGAR À MESA — tudo o que é de UM jogador: personagem, câmera, tela, controles, interface e obra em curso.
  * O mundo é um só e mora em Game. Com dois jogadores existem dois Seats sobre a mesma sociedade.
  */
 export const RUN = 1.55;
@@ -22,14 +21,14 @@ export class Seat {
   constructor(game, root, { index = 0, keys = true, pad = "any" } = {}) {
     this.game = game; this.root = root; this.index = index; this.pid = null;
     this.particles = []; this.floaters = [];
-    this.tally = {}; this.goalsDone = [];
+    this.tally = {};
     this.swingT = 0; this.focus = null; this.buildType = null; this.ghost = { c: 0, r: 0, ok: false };
     this.busy = null; this.clock = 0;
     this.camera = new Camera();
     const canvas = root.querySelector("canvas.world");
     this.renderer = new Renderer(canvas, root);
     this.input = new Input(canvas, (a, v) => this.as(() => this.action(a, v)), { keys, pad });
-    this.act = new Actions(this);
+    this.act = new FrontierActions(this);
     this.ui = new UI(this);
     this.input.onDevice = () => this.ui.deviceChanged();
   }
@@ -45,7 +44,7 @@ export class Seat {
 
   /** Assume um personagem que já está na sociedade. */
   sit(id) {
-    this.pid = id; this.act = new (this.s.city ? CityActions : Actions)(this);
+    this.pid = id; this.act = new FrontierActions(this);
     const you = this.you; Object.assign(you, this.s.world.freeSpot(you.x, you.y)); you.hw = 9; you.hh = 6;
     this.particles = []; this.floaters = []; this.buildType = null; this.busy = null; this.builder = null; this.ui.tools(null);
     this.view();
@@ -68,13 +67,13 @@ export class Seat {
   play(dt) {
     const { s, you } = this;
     const hours = this.game.hoursPassed;
-    if (s.city || this.act.nearFire()) you.warm = true;
     if (this.busy) { this.keepBusy(hours); return; }
     if (hours > 0) body(s, you, hours, false);
     this.checkBody();
     // Uma obra concluída ou árvore que rebrotou pode ocupar o lugar onde o jogador estava.
     if (s.world.blocked(you.x, you.y, you.hw, you.hh)) Object.assign(you, s.world.freeSpot(you.x, you.y));
     if (this.builder) { this.builder.play(dt); return; }
+    this.discover();
     const a = this.input.axis();
     this.moving = !!(a.x || a.y);
     this.running = this.moving && this.input.running && you.rest > 5;
@@ -87,20 +86,19 @@ export class Seat {
     }
     this.swingT = Math.max(0, this.swingT - dt);
     this.focus = this.act.focus();
-    if (this.buildType) this.aim();
+    if (this.buildType) { this.aim(); if (this.buildType === "road" && this.input.held && this.ghost.ok && `${this.ghost.c}:${this.ghost.r}` !== this.paved) this.pave(); }
     else if (this.input.held && this.swingT <= 0 && this.focus?.node) this.gather(this.focus);
-    if ((this.goalTimer = (this.goalTimer || 0) - dt) <= 0) { this.goalTimer = 0.5; this.goals(); }
   }
 
   checkBody() {
     const { s, you } = this;
     if (you.food < 18 && s.t > (you.autoEat || 0)) { you.autoEat = s.t + 1; this.act.eat() || this.toast("Você comeu o que tinha na mochila."); }
     if (you.health > 0) return;
-    // Quem cai é socorrido: custa dinheiro e um dia, não o jogo.
-    const fee = you.money * 0.25; you.money -= fee; s.gov.collect(fee);
-    const why = you.food <= 0 ? "de fome" : you.sick ? "doente" : "de frio";
-    Object.assign(you, { health: 45, food: 55, sick: 0, rest: 60 }); if (fee) s.finance("Socorro", -fee);
-    this.pass(12, () => { Object.assign(you, { health: Math.max(45, you.health), food: Math.max(50, you.food) }); Object.assign(you, s.world.freeSpot(...s.shelterSpot())); this.ui.message("Você desabou " + why, `${s.city ? "Levaram você ao posto de saúde." : "Os vizinhos te encontraram e cuidaram de você junto à fogueira."} O socorro custou ${this.coins(fee)}.`); }, null, true);
+    // Cair não encerra o jogo, mas custa: horas perdidas, parte da carga e do dinheiro.
+    const alone = s.people.length < 2; const fee = you.money * 0.25; you.money -= fee; if (fee) s.finance("Perdido ao desabar", -fee); s.market.cash += fee; const lost = [];
+    for (const [id, q] of Object.entries(you.inv)) if (!ITEMS[id].tool && ITEMS[id].cat !== "equip" && q > 0.5) { put(you.inv, id, -q * 0.3); lost.push(id); }
+    const why = you.food <= 0 ? "de fome" : you.sick ? "doente" : "de frio"; Object.assign(you, { health: 45, food: Math.max(you.food, 40), sick: 0, rest: 50 });
+    this.pass(12, () => { Object.assign(you, { health: Math.max(40, you.health), food: Math.max(30, you.food) }); if (s.hearth || you.home != null) Object.assign(you, s.world.freeSpot(...s.shelterSpot())); this.ui.message("Você desabou " + why, `${alone ? "Ninguém viu. Meio dia depois você acordou, tremendo, com frutas que nem lembra de ter comido." : "Encontraram você caído e o trouxeram para perto do fogo."} ${lost.length || fee > 0.5 ? `Pelo caminho se perderam parte da carga${fee > 0.5 ? ` e ${this.coins(fee)}` : ""}.` : ""}`); }, null, true);
   }
 
   /**
@@ -156,30 +154,34 @@ export class Seat {
     if (name === "tap" && this.buildType) { this.aim(); return; }
     if (name === "rotate") return;
     if (name === "act" || name === "interact") {
-      if (this.buildType) { this.aim(); const e = this.act.place(this.buildType, this.ghost.c, this.ghost.r); if (e) this.say(e); else this.setBuild(null); return; }
+      if (this.buildType === "road") { this.aim(); this.pave(); return; } if (this.buildType) { this.aim(); const e = this.act.place(this.buildType, this.ghost.c, this.ghost.r); if (e) this.say(e); else this.setBuild(null); return; }
       const f = this.focus;
       if (!f) return;
-      if (f.node) { if (this.swingT <= 0) this.gather(f); } else if (f.person) this.ui.person(f.person); else if (f.building) this.ui.building(f.building); else if (f.fire) this.ui.fire(); else if (f.use) this.say(f.use());
+      if (f.node) { if (this.swingT <= 0) this.gather(f); } else if (f.person) this.ui.person(f.person); else if (f.building) this.ui.building(f.building); else if (f.use) this.say(f.use());
     }
   }
+  pave() { this.paved = `${this.ghost.c}:${this.ghost.r}`; const e = this.act.place("road", this.ghost.c, this.ghost.r); if (e) this.sayOnce(e); this.input.rumble(0.2, 50); }
+  /** Abre a neblina e reconhece lugares conforme o jogador anda. */
+  discover() {
+    const q = scout(this.s, this.you); if (!q) return; if (q.place) { this.sfx("quest"); this.toast(`Você encontrou: ${q.place.name}.`); } else if (q.region) this.toast(q.region); this.ui.dirty = true;
+  }
   gather(f) { if (f.locked) { this.sayOnce(f.label); return; } const e = this.act.swing(f.node); if (e) { this.input.held = false; this.say(e); } else this.input.rumble(0.2, 60); }
-  setBuild(type) { this.buildType = type; if (type) { this.ui.closePanels(); this.toast(`${BUILDINGS[type].name}: escolha o lugar e confirme com ${this.input.label("act")}${this.input.device === "keys" ? " ou clique" : ""}. ${this.input.label("back")} cancela.`); } this.ui.dirty = true; }
+  setBuild(type) { this.buildType = type; if (type) { this.ui.closePanels(); this.toast(`${defOf(type).name}: escolha o lugar e confirme com ${this.input.label("act")}${this.input.device === "keys" ? " ou clique" : ""}. ${this.input.label("back")} cancela.`); } this.ui.dirty = true; }
   aim() {
-    const d = BUILDINGS[this.buildType]; const { you } = this; const m = this.input.pointer;
+    const d = defOf(this.buildType); const { you } = this; const m = this.input.pointer;
     let c; let r;
     if (m.active) { const z = this.renderer.zoom; c = Math.floor((m.x / z + this.camera.x) / TILE - d.w / 2 + 0.5); r = Math.floor((m.y / z + this.camera.y) / TILE - d.h / 2 + 0.5); } else { const f = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[you.dir]; c = Math.floor(you.x / TILE + f[0] * (d.w / 2 + 1) - d.w / 2 + 0.5); r = Math.floor(you.y / TILE + f[1] * (d.h / 2 + 1.5) - d.h / 2 + 0.5); }
-    this.ghost = { c, r, ok: this.s.world.canPlace(this.buildType, c, r) };
+    this.ghost = { c, r, ok: this.act.canPlace(this.buildType, c, r) };
   }
 
   /* ---------- Acontecimentos da sociedade ---------- */
   event(type, d) {
     const { s, pid } = this;
-    if (type === "log") { if (["era", "tech", "gov", "bad", "trade"].includes(d.kind) || (d.kind === "build" && d.text.includes("(sua)"))) this.toast(d.text); this.ui.dirty = true; }
+    if (type === "log") { if (["idea", "tech", "gov", "bad", "trade"].includes(d.kind) || (d.kind === "build" && d.text.includes("(sua)"))) this.toast(d.text); this.ui.dirty = true; }
     if (type === "note" && d.p.id === pid) this.toast(d.text);
     if (type === "level" && d.p.id === pid) { this.sfx("level"); this.toast(`${PROFESSIONS[d.prof].name} nível ${d.level}. ${PROFESSIONS[d.prof].perk}`); }
-    if (type === "built") { this.renderer.refreshMinimap(s); this.sfx("build"); if (s.city && d.b.owner === pid) { this.toast(`Obra concluída: ${s.nameOf(d.b)}.`); if (!d.b.use && this.you.home == null && d.b.beds) this.you.home = d.b.id; } else if (d.b.owner === pid && BUILDINGS[d.b.type].housing && this.you.home == null) { this.you.home = d.b.id; this.toast("Esta agora é a sua casa."); } }
-    if (type === "tech") this.sfx("quest");
-    if (type === "era") { this.sfx("era"); this.ui.era(d.era); }
+    if (type === "built") { this.renderer.refreshMinimap(s); this.sfx("build"); const { b } = d; if (b.owner === pid && b.beds && !b.use && this.you.home == null) { this.you.home = b.id; this.toast("Esta agora é a sua casa."); } }
+    if (type === "idea" || type === "guest" || type === "trader") { this.sfx("quest"); if (type === "guest") this.toast(`${d.p.name} chegou, atraído pela fumaça. Fale antes que siga viagem.`); }
     if (type === "birth" && d.p.parents.includes(pid)) this.ui.message("Nasceu " + d.p.name, "Sua família cresceu. Um dia, esta criança pode continuar a sua história.");
     if (type === "sick" && d.p.id === pid) this.toast("Você adoeceu. Remédio e comida ajudam.");
     if (type === "bankrupt" && d.p.id === pid) this.ui.message(`${d.name} faliu`, "A empresa passou seis dias sem honrar as contas. O estoque foi vendido, a equipe saiu e o imóvel ficou vago. O que você aprendeu continua com você.");
@@ -202,15 +204,15 @@ export class Seat {
     const { s } = this; const old = this.you;
     const kin = p.parents.includes(old.id);
     const tax = kin ? 0.05 : 0.2;
-    s.log(`${old.name} morreu aos ${Math.floor(old.age)} anos. ${p.name} segue seus passos.`, "era");
+    s.log(`${old.name} morreu aos ${Math.floor(old.age)} anos. ${p.name} segue seus passos.`, "family");
     s.gov.collect(old.money * tax); p.money += old.money * (1 - tax); old.money = 0;
     for (const [id, q] of Object.entries(old.inv)) p.inv[id] = (p.inv[id] || 0) + q;
-    for (const b of s.buildings) if (b.owner === old.id) b.owner = p.id;
+    for (const b of s.buildings) { if (b.owner === old.id) b.owner = p.id; if (b.tenant === old.id) b.tenant = p.id; if (b.site?.payer === old.id) b.site.payer = p.id; } for (const q of s.people) if (q.boss === old.id) q.boss = p.id; if (s.founder === old.id) s.founder = p.id;
     for (const [k, v] of Object.entries(old.xp)) p.xp[k] = Math.max(p.xp[k] || 0, v * (kin ? 0.5 : 0.35));
     p.rep += old.rep * 0.5;
     const ruled = s.gov.leader === old.id;
-    if (p.job) { const b = s.building(p.job.b); if (b) for (const l of [b.workers, b.builders]) if (l.includes(p.id)) l.splice(l.indexOf(p.id), 1); }
-    Object.assign(p, { you: true, bank: old.bank, ledger: old.ledger, ledgerToday: old.ledgerToday, job: null, path: null, asleep: false, mode: "", hw: 9, hh: 6, guardian: null, age: Math.max(16, p.age), health: 100, food: Math.max(60, p.food) });
+    if (p.job) { const b = s.building(p.job.b); if (b?.workers.includes(p.id)) b.workers.splice(b.workers.indexOf(p.id), 1); }
+    Object.assign(p, { you: true, bank: old.bank, ledger: old.ledger, ledgerToday: old.ledgerToday, job: null, boss: null, deal: null, task: null, guest: null, path: null, asleep: false, mode: "", hw: 9, hh: 6, guardian: null, age: Math.max(16, p.age), health: 100, food: Math.max(60, p.food) });
     this.pid = p.id; s.youId = p.id;
     remove(s, old);
     if (ruled) s.gov.leader = p.id;
@@ -219,22 +221,10 @@ export class Seat {
     this.save();
   }
 
-  /* ---------- Metas ---------- */
-  goalCtx() { return { s: this.s, you: this.you, tally: this.tally, act: this.act, best: Math.max(0, ...Object.values(this.you.xp).map(levelOf)) }; }
-  goalList() { return this.s.city ? this.s.goalSet : GOALS; }
-  goals() {
-    const ctx = this.goalCtx();
-    for (const g of this.goalList()) {
-      if (this.goalsDone.includes(g.id) || g.n(ctx) < 1) continue;
-      this.goalsDone.push(g.id); this.you.rep += g.rep; this.sfx("quest"); this.toast(`Meta cumprida: ${g.text}. Prestígio +${g.rep}`); this.ui.dirty = true;
-    }
-  }
-  nextGoals(n = 2) { const ctx = this.goalCtx(); return this.goalList().filter((g) => !this.goalsDone.includes(g.id)).slice(0, n).map((g) => ({ ...g, k: clamp(g.n(ctx), 0, 1) })); }
-
   /* ---------- Utilidades ---------- */
   save() { return this.game.save(); }
   count(id, n) { this.tally[id] = (this.tally[id] || 0) + n; }
-  coins(n) { const [one, many] = eraOf(this.s.era).coin; const v = Math.abs(n) < 10 ? Math.round(n * 10) / 10 : Math.round(n); return `${v.toLocaleString("pt-BR")} ${v === 1 ? one : many}`; }
+  coins(n) { const v = Math.abs(n) < 10 ? Math.round(n * 10) / 10 : Math.round(n); return `${v.toLocaleString("pt-BR")} ${v === 1 ? "moeda" : "moedas"}`; }
   sfx(n) { this.game.audio.play(n); }
   say(e) { if (typeof e === "string" && e) { this.toast(e); this.sfx("deny"); this.input.rumble(0.5, 90); } this.ui.dirty = true; return !e; }
   sayOnce(e) { if (this.clock - (this.saidAt || -9) < 1.5) return; this.saidAt = this.clock; this.say(e); }

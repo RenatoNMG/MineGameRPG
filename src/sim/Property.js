@@ -13,6 +13,7 @@ export const pieceHours = (q) => (q.t === "wall" ? 0.55 : q.t === "floor" ? 0.12
 export function goodsPrice(s, goods, bag = null) { let v = 0; for (const [id, q] of Object.entries(goods)) v += Math.max(0, q - (bag ? have(bag, id) : 0)) * s.market.ask(id); return v; }
 /** Preço de vitrine de um móvel: materiais, montagem e margem da loja. */
 export const furniturePrice = (s, type) => goodsPrice(s, FURNITURE[type].goods) * 1.2 + 0.5 * s.market.level;
+/** Este móvel, parede ou piso já foi descoberto por alguém daqui? */
 export const canGet = (s, goods) => Object.keys(goods).every((id) => s.canMake(id) || have(s.market.stock, id) > 1);
 
 /**

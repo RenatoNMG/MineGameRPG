@@ -11,6 +11,7 @@ import { profitAvg } from "../../city/Books.js";
 import { have } from "../../sim/bag.js";
 import { icon, btn, num, qty, esc, meter } from "../html.js";
 import { roomsOf, quality } from "./property.js";
+import { site } from "./places.js";
 
 /* LUGARES DA CIDADE — a janela de cada imóvel mostra só o que faz sentido ali: comprar, trabalhar, morar, alugar ou administrar. */
 export const cbtn = (label, f, d = {}, o = {}) => btn(label, "city", { f, ...d }, o);
@@ -19,10 +20,8 @@ export const gate = (g, b) => (g.act.canManage(b) ? "" : '<p class="warn">Você 
 
 export function hallCard(g, b) {
   const { s, act } = g; const you = s.you; const left = act.gigsLeft();
-  return `<p>Aqui funcionam a prefeitura, a agência de empregos, o banco e o mercado atacadista.</p>
-    <h4>Bicos de hoje: ${left} de 3</h4><div class="lines">${Object.entries(GIGS).map(([id, q]) => `<div class="mini"><span><b>${q.name}</b><small>${num(q.hours, 1)} h, ${g.coins(act.gigPay(q))}</small></span>${cbtn("Fazer", "gig", { b: b.id, id }, { off: left < 1, why: left < 1 ? "Acabaram os bicos de hoje" : "" })}</div>`).join("")}
-    <div class="mini"><span><b>Entregar um pacote</b><small>paga pela distância, tem prazo</small></span>${cbtn(you.parcel ? "Levando" : "Pegar", "parcel", { b: b.id }, { off: !!you.parcel || left < 1, cls: "primary" })}</div></div>
-    <h4>Serviços</h4><div class="row">${btn("Vagas de emprego", "open", { id: "jobs" })}${btn("Imóveis", "open", { id: "property" })}${btn("Mercado atacadista", "open", { id: "market" })}${btn("Banco", "open", { id: "finance" })}</div>`;
+  return `${act.near(act.townhall) && b.type === "townhall" ? `<h4>Bicos de hoje: ${left} de 3</h4><div class="lines">${Object.entries(GIGS).map(([id, q]) => `<div class="mini"><span><b>${q.name}</b><small>${num(q.hours, 1)} h, ${g.coins(act.gigPay(q))}</small></span>${cbtn("Fazer", "gig", { b: b.id, id }, { off: left < 1, why: left < 1 ? "Acabaram os bicos de hoje" : "" })}</div>`).join("")}
+    <div class="mini"><span><b>Entregar um pacote</b><small>paga pela distância, tem prazo</small></span>${cbtn(you.parcel ? "Levando" : "Pegar", "parcel", { b: b.id }, { off: !!you.parcel || left < 1, cls: "primary" })}</div></div>` : ""}<h4>Serviços</h4><div class="row">${b.type === "townhall" ? btn("Banco", "open", { id: "finance" }) + btn("Governo", "open", { id: "society" }) : btn("Negociar", "open", { id: "market" }, { cls: "primary" }) + (s.settled ? btn("Vagas de emprego", "open", { id: "jobs" }) + btn("Imóveis", "open", { id: "property" }) : "")}</div>`;
 }
 
 function shopPart(g, b) {
@@ -45,7 +44,7 @@ function workPart(g, b) {
 function homePart(g, b) {
   const { s, act } = g; const you = s.you; const mine = b.owner === you.id; const folk = s.people.filter((p) => p.home === b.id); const lives = you.home === b.id;
   const free = s.vacancy(b); const rent = rentOf(s, b); const letting = b.owner === "town" || b.rentOut === true || (b.rentOut !== false && s.person(b.owner)?.home !== b.id);
-  return `${roomsOf(b)}<dl class="facts"><dt>Conforto</dt><dd>${quality(b.comfort)} (${num(b.comfort, 1)})</dd><dt>Camas</dt><dd>${b.beds || 0}, ${Math.max(0, free)} livres${folk.length ? `. Moram: ${folk.map((p) => (p === you ? "você" : esc(p.name))).join(", ")}` : ""}</dd>${b.dark ? "<dt>Luz</dt><dd class=\"warn\">cortada por falta de pagamento</dd>" : ""}</dl>
+  return `${roomsOf(b)}<dl class="facts"><dt>Conforto</dt><dd>${quality(b.comfort)} (${num(b.comfort, 1)})</dd><dt>Camas</dt><dd>${b.beds || 0}, ${Math.max(0, free)} livres${folk.length ? `. Moram: ${folk.map((p) => (p === you ? "você" : esc(p.name))).join(", ")}` : ""}</dd></dl>
     <div class="row">${lives ? btn("Dormir", "sleep", {}, { cls: "primary" }) : ""}${mine && !lives ? btn("Morar aqui", "movein", { b: b.id }, { off: free < 1, why: "Precisa de uma cama sob um telhado" }) : ""}${!mine && !lives && letting ? cbtn(`Alugar cama: ${g.coins(rent)} por dia`, "rentBed", { b: b.id }, { off: free < 1, why: "Não há cama livre", cls: "primary" }) : ""}${!mine && lives ? cbtn("Sair daqui", "leaveHome", { b: b.id }) : ""}</div>
     ${mine ? `<div class="row">${btn(b.rentOut ? "Aceita inquilinos" : "Só sua família", "rent", { b: b.id }, { cls: b.rentOut ? "on" : "" })}${b.rentOut ? `<span>Aluguel: ${g.coins(rent)}</span>${cbtn("−10%", "askRent", { b: b.id, k: 0.9 })}${cbtn("+10%", "askRent", { b: b.id, k: 1.1 })}` : ""}</div>` : ""}`;
 }
@@ -76,23 +75,21 @@ function ownerPart(g, b) {
 export function placeCard(g, b) {
   const { s, act } = g; const you = s.you; const mine = act.mine(b); const owner = s.person(b.owner); const d = BUILDINGS[b.type]; const ask = act.askPrice(b); const bits = [];
   if (you.parcel?.to === b.id) bits.push(`<div class="row">${cbtn("Entregar o pacote", "deliver", { b: b.id }, { cls: "primary" })}</div>`);
-  if (b.pub === "hall") bits.push(hallCard(g, b));
-  if (b.pub === "school") bits.push(`<p>Aulas pela manhã para as crianças; a biblioteca é de todos.</p><div class="row">${btn("Estudar 2 horas", "study", {}, { cls: "primary" })}</div>`);
-  if (b.pub === "clinic") bits.push(`<p>Consulta: ${g.coins(s.unit * 0.3)}. Quem desaba na rua também vem para cá.</p><div class="row">${cbtn("Ser atendido", "treat", { b: b.id }, { cls: you.sick ? "primary" : "" })}</div>`);
-  if (b.type === "plaza") bits.push(`<p>${d.desc}</p><p class="hint">Quem não tem casa dorme nos bancos daqui.</p><div class="row">${btn(you.home == null ? "Dormir no banco da praça" : "Cochilar no banco", "sleep")}</div>`);
+  const open = s.isPublic(b); if (open && b.need) bits.push(site(g, b)); if (open && b.done) bits.push(`<p>${d.desc}</p>`); if (b.done && ["market", "hall", "townhall"].includes(b.type)) bits.push(hallCard(g, b));
+  if (b.done && b.type === "clinic") bits.push(`<p>Consulta: ${b.owner === you.id ? "de graça para quem fundou" : g.coins(s.unit * 0.3)}. Sem alguém trabalhando aqui, ninguém é atendido.</p><div class="row">${cbtn("Ser atendido", "treat", { b: b.id }, { cls: you.sick ? "primary" : "" })}</div>`);
   if (b.site) bits.push(sitePart(g, b));
   if (b.biz && isShop(b) && b.biz.kind !== "depot") bits.push(shopPart(g, b));
   if (b.biz && !isShop(b)) { const made = [...new Set((b.machines || []).filter((o) => !o.off && o.recipe).map((o) => recipeById[o.recipe].name.toLowerCase()))]; bits.push(`<p>${made.length ? `Produz: ${made.join(", ")}.` : "Parada no momento."}</p>`); }
-  if (!b.lot && b.type !== "plaza") bits.push(`<p>${d.desc}${b.recipe ? ` Produz agora: ${recipeById[b.recipe].name.toLowerCase()}.` : ""}</p>`);
-  if (!b.use && !b.pub && b.lot && b.area && !b.site) bits.push(homePart(g, b));
-  if (b.site || b.biz || b.pub || (!b.lot && b.type !== "plaza")) bits.push(workPart(g, b));
-  if (mine) bits.push(ownerPart(g, b));
+  if (!b.lot && !open) bits.push(`<p>${d.desc}${b.recipe ? ` Produz agora: ${recipeById[b.recipe].name.toLowerCase()}.` : ""}</p>`);
+  if (!b.use && b.lot && b.area && !b.site) bits.push(homePart(g, b));
+  if (s.techs.has("currency") && b.done && (b.site || b.biz || (!b.lot && d.jobs))) bits.push(workPart(g, b));
+  if (mine && !open) bits.push(ownerPart(g, b)); const next = act.nextOf(b); if (open && b.owner === you.id && next && s.knowsBuild(next) && b.done && !b.need) bits.push(`<div class="row">${btn(`Melhorar: ${BUILDINGS[next].name}`, "upgrade", { b: b.id }, { cls: "primary" })}</div>`);
   const deals = [];
   if (!mine && b.use && b.area && !b.biz && !b.site && b.tenant == null && !owner?.you) deals.push(cbtn(`Alugar o ponto: ${g.coins(s.leaseOf(b))} por dia`, "lease", { b: b.id }, { cls: "primary" }));
   if (ask != null) deals.push(cbtn(`${b.biz || !b.lot ? "Comprar a empresa" : "Comprar"}: ${g.coins(ask)}`, "buyPlace", { b: b.id }, { off: you.money < ask, why: you.money < ask ? "Dinheiro insuficiente" : "" }));
   if (deals.length) bits.push(`<h4>Negócio</h4><p class="hint">${b.lot ? `${b.w} por ${b.h} passos. ` : ""}Avaliado em ${g.coins(valueOf(s, b))}${b.biz || !b.lot ? `, lucro médio de ${g.coins(profitAvg(b))} por dia` : ""}.</p><div class="row">${deals.join("")}</div>`);
   bits.push(`<div class="row end">${markBtn(g, b)}</div>`);
-  return { title: s.nameOf(b), sub: `${b.zone ? s.zoneName(b) : "Campo"} · ${mine ? "seu" : owner ? `de ${esc(owner.name)} ${esc(owner.family)}` : b.pub ? "público" : "da cidade"}`, html: bits.join("") };
+  return { title: s.nameOf(b), sub: `${b.zone ? s.zoneName(b) : "Eldor"} · ${open ? "da comunidade" : mine ? "seu" : owner ? `de ${esc(owner.name)} ${esc(owner.family)}` : open ? "público" : "do povoado"}`, html: bits.join("") };
 }
 
 /** Parte da janela de um móvel que só existe em empresa: prateleiras e máquinas. */

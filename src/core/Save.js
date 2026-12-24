@@ -1,14 +1,11 @@
-/* SAVE — um registro por modo de jogo. A Fogueira mantém a chave antiga; mudou o formato? Aumente a versão. */
-const KEYS = { fire: "minegame-civilizacao-save", city: "minegame-cidade-save" };
-const VERSION = { fire: [1, 2], city: [1] };
+/* SAVE — um único registro. Mudou o formato? Aumente a versão. Os jogos dos modos antigos não têm como continuar aqui e são apagados. */
+const KEY = "minegame-fronteira-save";
+const OLD = ["minegame-civilizacao-save", "minegame-cidade-save"];
+const VERSION = 1;
+try { for (const k of OLD) localStorage.removeItem(k); } catch { /* armazenamento bloqueado */ }
 
-export function readSave(kind = "fire") {
-  try {
-    const data = JSON.parse(localStorage.getItem(KEYS[kind]));
-    return VERSION[kind].includes(data?.version) ? data : null;
-  } catch { return null; }
+export function readSave() {
+  try { const data = JSON.parse(localStorage.getItem(KEY)); return data?.version === VERSION ? data : null; } catch { return null; }
 }
-export function writeSave(kind, data) {
-  try { localStorage.setItem(KEYS[kind], JSON.stringify({ version: VERSION[kind].at(-1), ...data })); return true; } catch { return false; }
-}
-export function clearSave(kind) { try { localStorage.removeItem(KEYS[kind]); } catch { /* armazenamento bloqueado */ } }
+export function writeSave(data) { try { localStorage.setItem(KEY, JSON.stringify({ version: VERSION, ...data })); return true; } catch { return false; } }
+export function clearSave() { try { localStorage.removeItem(KEY); } catch { /* armazenamento bloqueado */ } }

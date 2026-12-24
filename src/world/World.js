@@ -17,6 +17,7 @@ export class World {
     this.height = map.rows * TILE;
     this.tiles = map.tiles;
     this.center = map.center;
+    this.clear = 0; // Raio livre em volta da fogueira principal; só vale depois que ela existe.
     this.ridge = map.ridge;
     this.lots = map.lots || []; this.yards = map.yards || [];
     this.objects = [];
@@ -78,6 +79,7 @@ export class World {
   box(o) {
     if (o.b) {
       const d = BUILDINGS[o.b.type];
+      if (d.flat && d.w === 1 && o.b.done !== false) return { x: o.b.c * TILE + 7, y: o.b.r * TILE + 12, w: TILE - 14, h: TILE - 18 };
       if (d.flat || o.b.done === false) return null;
       return { x: o.b.c * TILE + 3, y: o.b.r * TILE + 14, w: d.w * TILE - 6, h: d.h * TILE - 18 };
     }
@@ -112,9 +114,9 @@ export class World {
   /** Tira até `want` do nó; o que se esgota some e volta depois de alguns dias. */
   harvest(o, want, t) {
     if (!o || o.amount <= 0) return 0;
-    const n = Math.min(want, o.amount);
+    const n = o.amount - want < 0.35 ? o.amount : want; // Restos mínimos saem no último golpe: senão o recurso nunca se renovaria.
     o.amount -= n;
-    if (o.amount <= 0.01) { this.remove(o); this.gone.push({ o, at: t + o.def.regrow * 24 }); }
+    if (o.amount <= 0.01) { this.remove(o); this.gone.push({ o, at: o.def.once ? -2 : t + o.def.regrow * 24 }); }
     return n;
   }
   regrow(t) {
@@ -142,10 +144,13 @@ export class World {
     }
     const cx = c + d.w / 2;
     const cy = r + d.h / 2;
-    if (Math.hypot(cx - this.center.c, (cy - this.center.r) * 1.2) < 4.6) return false; // A fogueira fica livre.
+    if (Math.hypot(cx - this.center.c, (cy - this.center.r) * 1.2) < this.clear) return false; // A fogueira fica livre.
+    if (d.near === "water" && !this.byWater(c, r, d)) return false;
     if (d.near === "ridge" && !this.ridge.some((q) => Math.hypot(q.c - cx, q.r - cy) < 7)) return false;
     return true;
   }
+
+  byWater(c, r, d) { for (let y = r - 2; y < r + d.h + 2; y++) for (let x = c - 2; x < c + d.w + 2; x++) if (this.tile(x, y) === T.WATER) return true; return false; }
 
   place(b) {
     const d = { ...BUILDINGS[b.type], ...sizeOf(b) };

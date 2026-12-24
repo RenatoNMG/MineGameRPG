@@ -1,6 +1,5 @@
 import { TILE, clamp } from "../core/util.js";
 import { FURNITURE } from "../data/furniture.js";
-import { ITEMS } from "../data/items.js";
 import { SHOPS } from "../data/companies.js";
 import { sizeOf, BUILDINGS } from "../data/buildings.js";
 import { goTo, walk, doorOf, feed } from "../sim/Agents.js";
@@ -14,7 +13,7 @@ import { isSolidTile } from "../world/tiles.js";
 
 /*
  * MORADORES — o dia de cada um: dormir na própria cama, tomar banho, cumprir turno, comprar, comer fora, conviver.
- * O tempo livre vai para a necessidade mais baixa, com os móveis que a casa tem.
+ * O tempo livre vai para a necessidade mais baixa, com os móveis que a casa tem. Ajudantes cumprem a tarefa das 7h às 17h.
  */
 export const shiftOf = (b) => (b.site ? [7, 16] : isShop(b) ? (SHOPS[b.biz.kind].serve ? [11, 20.5] : b.biz.turn === "tarde" ? [11.5, 20.5] : b.biz.turn === "manhã" ? [8, 17] : [9.5, 18.5]) : b.lot ? [7.5, 16] : [6.5, 15]);
 export const dayOff = (s, p) => (s.day + p.id) % 7 === 0 && p.duty !== s.day;
@@ -33,27 +32,29 @@ const lag = (p) => ((p.id * 37) % 10) / 16;
 export function agenda(s, p) {
   const h = s.hour; const late = lag(p);
   if (h < 5.6 + late || h >= 22 + late) return "sleep"; if (p.age < 4) return "home";
+  if (p.guest) return "camp";
   if (p.age < ADULT) return h > 7.8 && h < 13 && s.count("school") && s.day % 7 ? "school" : h > 14 && h < 18 ? "play" : "home";
+  if (p.boss != null && !(p.sick && p.health < 50) && h >= 6.6 && h < 17 && !(p.deal === "wage" && dayOff(s, p))) return "task";
   const b = s.building(p.job?.b); const sick = p.sick && p.health < 50;
   if (b && !sick && !dayOff(s, p)) { const [from, to] = shiftOf(b); if (h >= from - 0.6 && h < to) return "work"; }
   if (p.job?.item && !sick && h > 7.5 && h < 14.5) return "gather";
-  if (p.errand !== s.day && h > 8.4 && h < 19.6 && !sick) return "shop";
+  if (p.errand !== s.day && s.techs.has("currency") && h > 8.4 && h < 19.6 && !sick) return "shop";
   if (p.outing !== s.day && h > 11.5 && h < 21 && p.fun < 88) return "out";
   return "home";
 }
 
 export function updateCitizen(s, p, h) {
-  p.moving = false; p.hyg ??= 80; p.fun ??= 70; const mode = agenda(s, p); p.asleep = p.mode === "sleep" && !p.path;
+  p.moving = false; p.hyg ??= 80; p.fun ??= 70; if (p.away) return; const mode = agenda(s, p); p.asleep = p.mode === "sleep" && !p.path;
   body(s, p, h, p.asleep); if (p.food < 58 && s.t > (p.nextMeal || 0)) { p.nextMeal = s.t + 1; feed(s, p); if (p.food < 34 && p.age >= ADULT && p.money > 0.5) { lastResort(s, p, [["food", 1.6, Infinity]]); eat(s, p); } }
   if (mode !== p.mode) { p.mode = mode; begin(s, p, mode); }
   if (p.path) p.pose = null; const left = walk(s, p, h); if (left <= 0 || p.path) return;
-  if (mode === "work") work(s, p, left); else if (mode === "shop") errands(s, p); else if (mode === "out") outing(s, p, left); else if (mode === "home" || mode === "sleep") atHome(s, p, left, mode === "sleep"); else if (mode === "gather") gather(s, p, left); else if (mode === "play" && s.rnd() < h) stroll(s, p, 9);
+  if (mode === "work") work(s, p, left); else if (mode === "shop") errands(s, p); else if (mode === "out") outing(s, p, left); else if (mode === "home" || mode === "sleep") atHome(s, p, left, mode === "sleep"); else if (mode === "gather") s.forage(p, left); else if (mode === "task") s.doTask(p, left); else if (mode === "camp") p.fun = Math.min(100, p.fun + left * 4); else if (mode === "play" && s.rnd() < h) stroll(s, p, 9);
 }
 
 function begin(s, p, mode) {
-  p.post = null; p.pose = null; p.using = null; p.stop = null; p.stops = null; p.idle = false; p.node = null;
+  p.post = null; p.pose = null; p.using = null; p.stop = null; p.stops = null; p.idle = false; p.node = null; p.going = p.spotAt = null;
   if (mode === "sleep" || mode === "home") goHome(s, p, mode === "sleep");
-  else if (mode === "work") { const b = s.building(p.job.b); goPost(s, p, b); } else if (mode === "school") { const b = s.buildings.find((x) => x.pub === "school"); const o = b && b.furn[(p.id * 3) % b.furn.length]; const q = o && s.world.st.spot(o); if (q) goTo(s, p, ...foot(q)); else if (b) goTo(s, p, ...doorOf(b)); } else if (mode === "play" || mode === "gather") stroll(s, p, 9);
+  else if (mode === "work") { const b = s.building(p.job.b); goPost(s, p, b); } else if (mode === "school") { const b = s.buildings.find((x) => x.done && x.type === "school"); if (b) goTo(s, p, ...doorOf(b)); } else if (mode === "camp") { const a = p.id * 1.9; goTo(s, p, (s.world.center.c + 0.5 + Math.cos(a) * 2) * TILE, (s.world.center.r + 1 + Math.sin(a) * 1.6) * TILE, 1); } else if (mode === "play") stroll(s, p, 9);
 }
 const foot = ([c, r]) => [(c + 0.5) * TILE, (r + 1) * TILE - 8];
 function stroll(s, p, rad) {
@@ -65,7 +66,7 @@ function stroll(s, p, rad) {
 export function postSpot(s, b, slot, p) {
   if (b.site) { const x = b.site.list[Math.min(b.site.i, b.site.list.length - 1)]; for (const [a, d] of [[p.id % 2 ? 1 : -1, 0], [0, 1], [p.id % 2 ? -1 : 1, 0], [0, -1]]) { const k = s.world.st.key(x.c + a, x.r + d); if (!s.world.solid[k]) return foot([x.c + a, x.r + d]); } return [(b.c + (p.id % b.w) + 0.5) * TILE, (b.r + b.h + 1) * TILE - 8]; }
   const o = slot?.o && s.world.st.furn.get(slot.o); if (o) { const q = s.world.st.spot(o); if (q) return foot(q); }
-  if (!b.lot) { const d = BUILDINGS[b.type]; if (d.flat) return [(b.c + ((p.id * 3 + Math.floor(s.hour)) % d.w) + 0.5) * TILE, (b.r + 1 + (p.id % (d.h - 1)) + 0.6) * TILE]; }
+  if (!b.lot) { const d = BUILDINGS[b.type]; if (d.flat && d.h > 1) return [(b.c + ((p.id * 3 + Math.floor(s.hour)) % d.w) + 0.5) * TILE, (b.r + 1 + (p.id % (d.h - 1)) + 0.6) * TILE]; }
   const any = (b.furn || []).filter((x) => FURNITURE[x.type].office || FURNITURE[x.type].counter)[p.id % 2] || b.furn?.[0]; const q = any && s.world.st.spot(any); return q ? foot(q) : doorOf(b);
 }
 function goPost(s, p, b) { const slot = postOf(s, b, p); const [x, y] = postSpot(s, b, slot, p); if (!goTo(s, p, x, y)) goTo(s, p, ...doorOf(b)); }
@@ -81,16 +82,13 @@ export function doShift(s, p, b, slot, h) {
   if (!slot) { p.idle = true; return false; }
   let ok = true; const wage = s.wageFor(b, p, slot) * h;
   if (b.site) ok = workSite(s, p, b, h);
-  else if (slot.role === "operario" || slot.role === "cozinheiro" || slot.field) { if (b.pub || b.type === "power") p.xp[slot.prof] = (p.xp[slot.prof] || 0) + h * 0.7; else ok = produce(s, p, b, slot, h); } else {
+  else if (slot.role === "operario" || slot.role === "cozinheiro" || slot.field) { ok = produce(s, p, b, slot, h); } else {
     p.xp[slot.prof] = (p.xp[slot.prof] || 0) + h * 0.6;
-    if (slot.role === "gerente") b.biz.managed = s.day + 1; if (slot.role === "professor") { s.study(h * 1.4, p); s.lessons = s.day; }
+    if (slot.role === "gerente") b.biz.managed = s.day + 1;
     if (slot.role === "atendente" && isShop(b) && s.t > (b.biz.tidy || 0)) { b.biz.tidy = s.t + 0.8; const boss = s.person(s.bossId(b)); if (!boss?.you || b.biz.managed >= s.day) arrange(s, b); else for (const o of shelves(b)) if (o.item) fill(b, o, 1e9); }
   }
   p.idle = !ok; p.owed += wage; return ok;
 }
-/** Sem emprego: cata lenha, fruta e pedra pelos campos e vende no atacado. */
-function gather(s, p, h) { const it = p.job?.item; if (!it) return; const n = h * (2.2 / ITEMS[it].base) * 0.8; s.market.stock[it] = (s.market.stock[it] || 0) + n; s.made(it, n); const v = Math.min(s.market.cash, n * s.market.bid(it)); s.market.cash -= v; p.money += v; p.earned += v; if (s.rnd() < h * 0.6) stroll(s, p, 22); }
-
 /* ---------- Casa ---------- */
 function goHome(s, p, sleep) {
   const b = s.building(p.home); p.bed = null;
@@ -105,7 +103,7 @@ function atHome(s, p, h, sleep) {
   p.restRate = 0; if (!b?.furn?.length) { p.hyg = clamp(p.hyg + h * 5, 0, 60); return; }
   if (!p.using || s.t > p.using.until) {
     const need = [["hyg", p.hyg], ["fun", p.fun + 6], ["sit", p.rest + 10]].sort((x, y) => x[1] - y[1]); p.using = null; p.pose = null;
-    for (const [k] of need) { const list = b.furn.filter((o) => o.indoor && FURNITURE[o.type][k] && !(FURNITURE[o.type].watts && b.dark) && !(o.user && o.user !== p.id && s.t < o.till)); if (!list.length) continue; const o = list.sort((x, y) => FURNITURE[y.type][k] - FURNITURE[x.type][k] + (s.rnd() - 0.5) * 8)[0]; const q = s.world.st.spot(o); if (!q) continue; const t = k === "hyg" ? 0.6 : 1.2 + s.rnd(); p.using = { o: o.id, k, until: s.t + t + 0.2 }; o.user = p.id; o.till = s.t + t; goTo(s, p, ...foot(q)); if (p.path) return; break; }
+    for (const [k] of need) { const list = b.furn.filter((o) => o.indoor && FURNITURE[o.type][k] && !(FURNITURE[o.type].watts && !s.powered(b)) && !(o.user && o.user !== p.id && s.t < o.till)); if (!list.length) continue; const o = list.sort((x, y) => FURNITURE[y.type][k] - FURNITURE[x.type][k] + (s.rnd() - 0.5) * 8)[0]; const q = s.world.st.spot(o); if (!q) continue; const t = k === "hyg" ? 0.6 : 1.2 + s.rnd(); p.using = { o: o.id, k, until: s.t + t + 0.2 }; o.user = p.id; o.till = s.t + t; goTo(s, p, ...foot(q)); if (p.path) return; break; }
     if (!p.using) { p.using = { until: s.t + 1 }; if (p.hyg < 45) p.hyg += h * 12; }
   }
   const o = p.using.o && s.world.st.furn.get(p.using.o); if (!o) return; const d = FURNITURE[o.type];
@@ -125,7 +123,7 @@ function nextStop(s, p) {
   q.n++; q.seen.push(b.id); p.stop = b.id; const o = b.furn.find((x) => FURNITURE[x.type].counter) || b.furn[0]; const at = o && s.world.st.spot(o); if (!at || !goTo(s, p, ...foot(at), 1)) goTo(s, p, ...doorOf(b));
 }
 function outing(s, p, h) {
-  if (!p.trip) { const b = chooseTable(s, p); p.trip = { b: b?.id ?? null, until: s.t + 1.6 + s.rnd() }; if (b) { const seats = b.furn.filter((o) => FURNITURE[o.type].sit); const o = seats[Math.floor(s.rnd() * seats.length)] || b.furn[0]; const at = s.world.st.spot(o); if (at) goTo(s, p, ...foot(at), 1); } else { const c = s.world.center; goTo(s, p, (c.c + 0.5 + Math.cos(p.id * 2.4) * 4) * TILE, (c.r + 1.5 + Math.sin(p.id * 2.4) * 2.5) * TILE, 1); } return; }
+  if (!p.trip) { const b = chooseTable(s, p); p.trip = { b: b?.id ?? null, until: s.t + 1.6 + s.rnd() }; if (b) { const seats = b.furn.filter((o) => FURNITURE[o.type].sit); const o = seats[Math.floor(s.rnd() * seats.length)] || b.furn[0]; const at = s.world.st.spot(o); if (at) goTo(s, p, ...foot(at), 1); } else { const z = s.buildings.filter((x) => x.done && x.type === "plaza"); const c = z.length && p.id % 3 ? { c: z[p.id % z.length].c + 1, r: z[p.id % z.length].r } : s.world.center; goTo(s, p, (c.c + 0.5 + Math.cos(p.id * 2.4) * 2.4) * TILE, (c.r + 1.5 + Math.sin(p.id * 2.4) * 1.6) * TILE, 1); } return; }
   const b = s.building(p.trip.b); if (b && !p.trip.ate) { p.trip.ate = true; if (!b.biz || !dineOut(s, p, b)) p.trip.until = 0; }
   p.fun = Math.min(100, p.fun + h * 7); if (s.t > (p.nextTalk || 0)) { p.nextTalk = s.t + 0.6; const near = s.people.filter((q) => q !== p && !q.path && q.age >= 12 && Math.abs(q.x - p.x) < 130 && Math.abs(q.y - p.y) < 100); socialize(s, p, near); p.talk = near.length ? s.t + 0.35 : 0; }
   if (s.t > p.trip.until) { p.outing = s.day; p.trip = null; }

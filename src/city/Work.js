@@ -12,19 +12,19 @@ import { ADULT } from "../sim/People.js";
  * EMPREGOS — vagas, contratação, demissão, salário e carreira. Um contrato paga por hora, todo dia, ao fechar.
  * Cada vaga é um lugar de verdade: uma máquina, um balcão, um fogão, uma mesa de gerente, uma obra.
  */
-const PUBLIC = { hall: ["atendente", "comerciante"], school: ["professor", "administrador"], clinic: ["saude", "artesao"], townhall: ["servidor", "administrador"], power: ["operario", "ferreiro"] };
+const PUBLIC = { market: ["atendente", "comerciante"], hall: ["atendente", "comerciante"], school: ["professor", "administrador"], clinic: ["saude", "artesao"], townhall: ["servidor", "administrador"] };
 const FIELD = { minerador: "mineiro" };
 
 /** Lugares de trabalho de um imóvel, em ordem de importância. */
 export function slotsOf(s, b) {
   if (b.site) return Array.from({ length: 3 }, () => ({ role: "construtor", prof: "construtor" }));
-  const kind = b.pub || b.type;
-  if (PUBLIC[kind]) { const [role, prof] = PUBLIC[kind]; return Array.from({ length: b.pub ? 2 : BUILDINGS[b.type].jobs }, () => ({ role, prof })); }
+  const kind = b.type;
+  if (PUBLIC[kind]) { const [role, prof] = PUBLIC[kind]; return Array.from({ length: BUILDINGS[b.type].jobs }, () => ({ role, prof })); }
   if (!b.lot) { const d = BUILDINGS[b.type]; return Array.from({ length: d.jobs || 0 }, () => ({ role: FIELD[d.prof] || "campo", prof: recipeById[b.recipe]?.prof || d.prof, field: true })); }
   if (!b.biz) return [];
   if (b.slots?.ver === b.ver && b.slots.n === b.biz.plan) return b.slots.list;
   const list = [];
-  for (const o of b.furn || []) { const d = FURNITURE[o.type]; if (!o.indoor) continue;
+  for (const o of b.furn || []) { const d = FURNITURE[o.type]; if (!o.indoor || o.auto) continue;
     if (d.counter) list.push({ rank: 0, o: o.id, role: "atendente", prof: "comerciante" });
     if (d.machine || d.kitchen) for (let i = 0; i < (d.jobs || 1); i++) { const r = recipeById[o.recipe]; list.push({ rank: (i ? 3 : 1) + (o.off ? 10 : 0), off: !!o.off, o: o.id, role: d.kitchen ? "cozinheiro" : "operario", prof: r?.prof || (d.kitchen ? "coletor" : "artesao"), level: r?.level || 0 }); }
     if (d.office) list.push({ rank: 2, o: o.id, role: "gerente", prof: "administrador", level: 2 });
@@ -81,7 +81,7 @@ export function accepts(s, p, b) {
 
 /** Uma vez por dia: pedidos de demissão, procura e trocas. */
 export function jobMarket(s) {
-  const list = s.adults().filter((p) => !p.you).sort(() => s.rnd() - 0.5);
+  const list = s.adults().filter((p) => !p.you && p.boss == null && !p.guest).sort(() => s.rnd() - 0.5);
   // Enquanto um jogador procura emprego, três vagas simples esperam por ele. O balcão de uma loja sem ninguém não espera: a cidade precisa comer.
   const easy = (b) => !(slotsOf(s, b)[b.workers.length]?.level > 0) && !b.site && !(b.biz && SHOPS[b.biz.kind] && !b.workers.length); const keep = s.people.some((p) => p.you && !p.away && !p.job?.role) || !s.people.some((p) => p.you) && s.t < 8 ? 3 : 0;
   for (const p of list) {

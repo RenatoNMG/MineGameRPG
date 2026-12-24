@@ -75,7 +75,7 @@ export function shopNight(s, b) {
   }
   if (!s.person(s.bossId(b))?.you) { const dead = !Object.keys(today).length; z.markup = clamp(z.markup + (dead ? -0.03 : (b.profit || 0) < 0 && (z.guests || 0) > 3 ? 0.04 : 0.003), 1.25, 2.2); }
   z.fame = clamp((z.fame || 0) + ((z.guests || 0) > 3 ? 0.04 : -0.03) - (z.lost || 0) * 0.01, -1.5, 3); z.guestsAvg = (z.guestsAvg ?? 0) * 0.75 + (z.guests || 0) * 0.25; z.today = {}; z.miss = {}; z.guests = 0; z.lostYesterday = z.lost || 0; z.lost = 0;
-  const lit = (o) => FURNITURE[o.type].cold && !b.dark;
+  const lit = (o) => FURNITURE[o.type].cold && s.powered(b);
   for (const o of shelves(b)) if (o.item && ITEMS[o.item].spoil) o.n *= 1 - ITEMS[o.item].spoil * (lit(o) ? 0.15 : 0.7);
   for (const id of Object.keys(b.stock)) if (ITEMS[id].spoil) put(b.stock, id, -b.stock[id] * ITEMS[id].spoil * (["snack", "dish"].includes(id) ? 1 : 0.5));
 }

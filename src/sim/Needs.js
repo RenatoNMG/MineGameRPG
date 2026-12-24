@@ -25,6 +25,6 @@ export function sleepRate(s, p, o) {
 }
 export function spoilHome(s, b) {
   if (!b.pantry) return;
-  const cold = (b.furn || []).some((o) => o.indoor && FURNITURE[o.type].food && FURNITURE[o.type].watts) && (!s.city || s.powered(b));
+  const cold = (b.furn || []).some((o) => o.indoor && FURNITURE[o.type].food && FURNITURE[o.type].watts) && s.powered(b);
   for (const id of Object.keys(b.pantry)) put(b.pantry, id, -b.pantry[id] * (ITEMS[id].spoil || 0) * (cold ? 0.12 : 0.55));
 }

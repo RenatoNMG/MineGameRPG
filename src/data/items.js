@@ -5,9 +5,10 @@
  * food: rações por unidade (uma pessoa adulta come 1 por dia). spoil: fração perdida por dia.
  * want: bem que as pessoas compram para si; `days` é quanto dura e `joy` quanto alegra.
  */
+// use: equipamento carregado que ajuda quem o leva. carry: carga extra. k: multiplicador da atividade.
 const item = (id, name, cat, desc, extra = {}) => ({ id, name, cat, desc, base: 1, ...extra });
 
-export const CATEGORIES = { raw: "Recursos naturais", food: "Alimentos", material: "Matérias-primas", tool: "Ferramentas", good: "Produtos" };
+export const CATEGORIES = { raw: "Recursos naturais", food: "Alimentos", material: "Matérias-primas", tool: "Ferramentas", equip: "Equipamentos", good: "Produtos" };
 
 export const ITEMS = Object.fromEntries([
   item("wood", "Madeira", "raw", "Constrói, aquece no inverno e alimenta fornos.", { base: 2 }),
@@ -22,6 +23,12 @@ export const ITEMS = Object.fromEntries([
   item("coal", "Carvão", "raw", "Move fornalhas, fábricas e usinas.", { base: 3 }),
   item("crystal", "Cristal de Eldor", "raw", "Raro. Joias hoje, eletrônica amanhã.", { base: 14 }),
 
+  item("sand", "Areia", "raw", "Com calor bastante, vira vidro.", { base: 1.4 }),
+  item("tin", "Minério de estanho", "raw", "Mole e claro. Só existe longe do vale.", { base: 7 }),
+  item("hardwood", "Madeira nobre", "raw", "Fibra fechada. Eixos e móveis que duram.", { base: 9 }),
+  item("latex", "Látex", "raw", "Leite de seringueira. Vira borracha no fogo.", { base: 5 }),
+  item("salt", "Sal", "raw", "Guarda a comida por muito tempo.", { base: 4 }),
+
   item("berry", "Frutas silvestres", "food", "Um quarto de ração.", { base: 1, food: 0.25, spoil: 0.14 }),
   item("fish", "Peixe", "food", "Meia ração. Melhor assado.", { base: 3, food: 0.55, spoil: 0.18 }),
   item("meat", "Carne de caça", "food", "Mais de meia ração. Melhor assada.", { base: 4.2, food: 0.7, spoil: 0.18 }),
@@ -30,11 +37,30 @@ export const ITEMS = Object.fromEntries([
   item("egg", "Ovos", "food", "Um terço de ração.", { base: 2, food: 0.35, spoil: 0.08 }),
   item("milk", "Leite", "food", "Quase um terço de ração.", { base: 1.8, food: 0.3, spoil: 0.2 }),
   item("meal", "Refeição assada", "food", "Uma ração completa.", { food: 1, spoil: 0.1 }),
+  item("jerky", "Carne seca", "food", "Leve, dura e guarda bem.", { food: 0.8, spoil: 0.01 }),
+  item("soup", "Sopa", "food", "Rende muito com pouco.", { food: 1.1, spoil: 0.3 }),
+  item("cheese", "Queijo", "food", "Leite que aprendeu a durar.", { food: 0.7, spoil: 0.02 }),
   item("bread", "Pão", "food", "Meia ração, barata e confiável.", { food: 0.5, spoil: 0.05 }),
   item("snack", "Lanche", "food", "Rápido, barato e saboroso.", { food: 0.8, spoil: 0.25 }),
   item("dish", "Prato do chef", "food", "Alta cozinha.", { food: 1.2, spoil: 0.4 }),
   item("canned", "Conservas", "food", "Comida que quase não estraga.", { food: 0.65, spoil: 0 }),
 
+  item("rope", "Corda", "material", "Amarra, iça e segura."),
+  item("leather", "Couro curtido", "material", "Não apodrece. Correias, foles e mochilas."),
+  item("charcoal", "Carvão vegetal", "material", "Queima mais quente que a lenha."),
+  item("flour", "Farinha", "material", "Grão moído."),
+  item("glass", "Vidro", "material", "Janelas, frascos e lampiões."),
+  item("paper", "Papel", "material", "Guarda o que a memória perde."),
+  item("nail", "Pregos", "material", "Prendem melhor que corda."),
+  item("shaft", "Eixo", "material", "Leva o giro de um ponto a outro."),
+  item("gear", "Engrenagens", "material", "Trocam força por velocidade."),
+  item("belt", "Correia", "material", "Liga o eixo à máquina."),
+  item("bearing", "Rolamentos", "material", "Fazem o eixo girar sem se gastar."),
+  item("pipe", "Canos", "material", "Levam água e vapor."),
+  item("wire", "Fio de cobre", "material", "Leva a eletricidade."),
+  item("rubber", "Borracha", "material", "Veda, isola e amortece."),
+  item("motor", "Motor elétrico", "material", "Eletricidade que vira giro."),
+  item("bronzeBar", "Bronze", "material", "Mais duro que o cobre."),
   item("plank", "Tábuas", "material", "Construção e móveis."),
   item("brick", "Tijolos", "material", "Casas que duram gerações."),
   item("cloth", "Tecido", "material", "Vira roupa."),
@@ -49,10 +75,20 @@ export const ITEMS = Object.fromEntries([
 
   item("toolStone", "Ferramentas de pedra", "tool", "Produz 25% mais que mãos nuas. Corta árvores e quebra pedra.", { tool: 1.25, uses: 90 }),
   item("toolCopper", "Ferramentas de cobre", "tool", "Produz 60% mais que mãos nuas.", { tool: 1.6, uses: 150 }),
+  item("toolBronze", "Ferramentas de bronze", "tool", "Produz 80% mais que mãos nuas. Quebra o que o cobre não quebra.", { tool: 1.8, uses: 260 }),
   item("toolIron", "Ferramentas de ferro", "tool", "Dobra a produção.", { tool: 2, uses: 240 }),
   item("toolSteel", "Ferramentas de aço", "tool", "Produz duas vezes e meia.", { tool: 2.5, uses: 340 }),
   item("toolPower", "Ferramentas elétricas", "tool", "Triplica a produção.", { tool: 3.1, uses: 420 }),
 
+  item("torch", "Tocha", "equip", "Luz para entrar no escuro. Gasta-se em uma exploração."),
+  item("lantern", "Lampião", "equip", "Luz firme, que o vento não apaga. Dura muitas explorações."),
+  item("basket", "Cesto", "equip", "Leva 30 unidades a mais.", { carry: 30 }),
+  item("backpack", "Mochila de couro", "equip", "Leva 70 unidades a mais.", { carry: 70 }),
+  item("cart", "Carrinho de mão", "equip", "Leva 160 unidades a mais.", { carry: 160 }),
+  item("net", "Rede de pesca", "equip", "Dobra a pesca.", { k: { fish: 2 } }),
+  item("trap", "Armadilha", "equip", "Dobra a caça.", { k: { meat: 2 } }),
+  item("sickle", "Foice", "equip", "Colhe fibra, fruta e erva 60% mais depressa.", { k: { fiber: 1.6, berry: 1.6, herb: 1.6 } }),
+  item("bandage", "Curativo", "good", "Fecha feridas.", { heal: 18 }),
   item("clothes", "Roupas de couro", "good", "Protegem do frio.", { want: { slot: "clothes", days: 22, joy: 9 } }),
   item("garment", "Roupas de tecido", "good", "Mais leves e bonitas.", { want: { slot: "clothes", days: 26, joy: 13 } }),
   item("pottery", "Cerâmica", "good", "Guarda água e comida em casa.", { want: { slot: "pottery", days: 28, joy: 6 } }),
@@ -65,6 +101,7 @@ export const ITEMS = Object.fromEntries([
   item("suit", "Roupas de grife", "good", "Alfaiataria para quem quer ser notado.", { want: { slot: "clothes", days: 34, joy: 20, rich: true } }),
   item("car", "Veículo", "good", "Dobra a velocidade nas ruas.", { want: { slot: "car", days: 160, joy: 16, rich: true } }),
   item("equip", "Equipamentos industriais", "good", "Mantêm as máquinas das fábricas de pé."),
+  item("control", "Painel de controle", "good", "O cérebro de uma linha automática."),
   item("appliance", "Eletrodomésticos", "good", "O conforto moderno.", { want: { slot: "appliance", days: 80, joy: 12 } })
 ].map((i) => [i.id, i]));
 

@@ -83,7 +83,7 @@ export class Structure {
     for (const m of b.rooms) this.describe(b, m);
     const inside = b.furn.filter((o) => o.indoor);
     const sum = (f, list = inside) => list.reduce((n, o) => n + (FURNITURE[o.type][f] || 0), 0);
-    b.beds = sum("beds"); b.store = sum("store") + 40; b.machines = inside.filter((o) => FURNITURE[o.type].machine);
+    b.beds = sum("beds"); b.store = (b.furn || []).reduce((n, o) => n + (FURNITURE[o.type].store || 0), 0) + 40; /* Caixote também serve ao ar livre. */ b.machines = inside.filter((o) => FURNITURE[o.type].machine);
     b.area = b.rooms.reduce((n, m) => n + m.tiles.length, 0);
     b.comfort = b.area ? b.rooms.reduce((n, m) => n + m.quality * m.tiles.length, 0) / b.area : 0;
     b.watts = sum("watts") + sum("power");

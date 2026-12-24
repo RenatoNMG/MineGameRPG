@@ -15,16 +15,16 @@ const steps = (p, d, o) => (h) => { for (const [f, k] of [["hyg", "hyg"], ["fun"
 
 export const HOME_USES = {
   /** Tempo de relaxar: uma hora por vez. */
-  relax(g, o, hours = 1) { const d = FURNITURE[o.type]; if (d.watts && g.s.city && !g.s.powered(g.s.building(o.b))) return "Sem energia: pague a conta de luz."; g.pass(hours, () => { if (d.learn) g.s.study(hours * 0.8, g.you); }, steps(g.you, d, o), false, d.name); return null; },
+  relax(g, o, hours = 1) { const d = FURNITURE[o.type]; if (d.watts && !g.s.powered(g.s.building(o.b))) return "Falta eletricidade: traga um poste até aqui."; g.pass(hours, () => { if (d.learn) { g.you.wants.book = Math.max(g.s.t, g.you.wants.book || 0) + 6; g.you.xp.administrador = (g.you.xp.administrador || 0) + hours * 0.5; } }, steps(g.you, d, o), false, d.name); return null; },
   wash(g, o) { const d = FURNITURE[o.type]; const t = clamp((100 - (g.you.hyg ?? 60)) / d.hyg, 0.2, 1); g.pass(t, () => { g.sfx("drink"); g.you.hyg = Math.min(100, g.you.hyg + 1); }, steps(g.you, { ...d, fun: d.fun || 0 }, o), false, d.name); return null; },
   sleep(g, o) { g.you.restRate = sleepRate(g.s, g.you, o); const b = g.s.building(o.b); if (g.you.home == null && b.owner === g.you.id) g.you.home = b.id; const e = g.act.sleep(); if (e) g.you.restRate = 0; return e; },
   dress(g) { const { you } = g; const set = FASHION[g.s.era - 1]; you.look.outfit = ((you.look.outfit ?? -1) + 1) % (set.length + 1); g.sfx("pickup"); return null; },
   laundry(g, o) { const { you } = g; if (!(you.wants.clothes > g.s.t)) return "Você não tem roupa boa para lavar."; g.pass(1, () => { you.wants.clothes += 48; add(you, "hyg", 8); g.toast("Roupa limpa: vai durar mais dois dias."); }, steps(you, {}, o), false, "Lavando roupa"); return null; },
   freelance(g, o, hours = 2) {
     const { you, s } = g; if (you.rest < 15) return "Você está cansado demais para trabalhar.";
-    if (s.city && !s.powered(s.building(o.b))) return "Sem energia: pague a conta de luz.";
+    if (!s.powered(s.building(o.b))) return "Falta eletricidade: traga um poste até aqui.";
     if (you.freeDay === s.day && (you.freeHours || 0) >= 6) return "Acabaram as encomendas de hoje.";
-    g.pass(hours, () => { const k = 1 + 0.08 * Math.floor(Math.sqrt((you.xp.administrador || 0) / 11)); const pay = s.gov.pay(hours * s.wageAvg * 0.75 * k); you.money += pay; you.earned += pay; s.finance("Trabalho no computador", pay); you.xp.administrador = (you.xp.administrador || 0) + hours * 1.4; if (you.freeDay !== s.day) { you.freeDay = s.day; you.freeHours = 0; } you.freeHours += hours; g.toast(`Encomendas entregues: ${g.coins(pay)}.`); }, (h) => { you.rest = Math.max(0, you.rest - 1.6 * h); add(you, "fun", -3 * h); return you.rest > 5; }, false, "Trabalhando no computador");
+    g.pass(hours, () => { const k = 1 + 0.08 * Math.floor(Math.sqrt((you.xp.administrador || 0) / 11)); const pay = Math.min(s.market.cash * 0.2, hours * s.wageAvg * 0.75 * k); s.market.cash -= pay; you.money += pay; you.earned += pay; s.finance("Trabalho no computador", pay); you.xp.administrador = (you.xp.administrador || 0) + hours * 1.4; if (you.freeDay !== s.day) { you.freeDay = s.day; you.freeHours = 0; } you.freeHours += hours; g.toast(`Encomendas entregues: ${g.coins(pay)}.`); }, (h) => { you.rest = Math.max(0, you.rest - 1.6 * h); add(you, "fun", -3 * h); return you.rest > 5; }, false, "Trabalhando no computador");
     return null;
   },
   /** Despensa da casa: a geladeira quase para o tempo, a caixa só ajuda. */

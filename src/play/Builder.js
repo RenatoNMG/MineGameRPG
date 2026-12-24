@@ -3,9 +3,10 @@ import { sizeOf } from "../data/buildings.js";
 import { WALLS, FLOORS, OPENINGS, ROOFS } from "../data/walls.js";
 import { FURNITURE, FURN_CATS } from "../data/furniture.js";
 import { DOOR, WINDOW } from "../world/Structure.js";
-import { pieceCost, payGoods, refund, lay, goodsPrice, furniturePrice, canGet } from "../sim/Property.js";
+import { pieceCost, refund, lay } from "../sim/Property.js";
 import { put, total } from "../sim/bag.js";
 import { assign } from "../city/Work.js";
+import { bagsNear, lacking, spend } from "../frontier/stores.js";
 
 /*
  * MODO OBRA — o jogador constrói tile a tile dentro do próprio imóvel.
@@ -26,22 +27,24 @@ export class Builder {
   get s() { return this.seat.s; }
   get st() { return this.s.world.st; }
   get target() { return { x: this.fx * TILE, y: this.fy * TILE }; }
-  tabs() { const shop = this.b.type.startsWith("plot") || this.s.city; return TABS.filter(([id]) => shop || !["loja", "maquina"].includes(id)); }
+  /** Só aparecem as abas que já têm alguma peça conhecida. */
+  tabs() { const now = this.tab; const list = TABS.filter(([id]) => { this.tab = id; return this.options().length > 0; }); this.tab = now; return list; }
 
-  /** Peças da aba atual que já existem na sociedade. */
+  /** Peças da aba atual que alguém aqui já sabe fazer. */
   options() {
     const { s } = this;
-    const mats = (list, t) => list.map((m, i) => m && { id: `${t}${i}`, t, mat: i, name: m.name, goods: t === "wall" ? pieceCost({ t, mat: i }) : m.cost }).filter((o) => o && canGet(s, o.goods));
+    const mats = (list, t) => list.map((m, i) => m && { id: `${t}${i}`, t, mat: i, name: m.name, goods: t === "wall" ? pieceCost({ t, mat: i }) : m.cost }).filter((o) => o && s.knowsMat(t === "wall" ? "w" : "p", o.mat));
     if (this.tab === "parede" || this.tab === "comodo") return mats(WALLS, "wall");
-    if (this.tab === "abertura") return [1, 2].map((cut) => ({ id: "cut" + cut, t: "cut", cut, name: OPENINGS[cut].name, goods: OPENINGS[cut].cost })).map((o) => (canGet(s, o.goods) ? o : { ...o, goods: { wood: 1.5 } }));
+    if (this.tab === "abertura") return [1, 2].filter((cut) => cut === 1 || s.canMake("pottery")).map((cut) => ({ id: "cut" + cut, t: "cut", cut, name: OPENINGS[cut].name, goods: s.canMake("plank") ? OPENINGS[cut].cost : { wood: 1.5 } }));
     if (this.tab === "piso") return mats(FLOORS, "floor");
-    if (this.tab === "telhado") return ROOFS.map(([name, color], i) => ({ id: "roof" + i, t: "roof", i, name, color, goods: {} }));
-    if (this.tab === "editar") return [{ id: "move", t: "move", name: "Mover móvel", goods: {} }, { id: "sell", t: "sell", name: "Vender móvel", goods: {} }, { id: "erase", t: "erase", name: "Demolir", goods: {} }];
-    return Object.values(FURNITURE).filter((d) => d.cat === this.tab && canGet(s, d.goods)).map((d) => ({ id: d.id, t: "furn", type: d.id, name: d.name, goods: d.goods }));
+    if (this.tab === "telhado") return ROOFS.filter((_, i) => !i || s.techs.has("masonry")).map(([name, color], i) => ({ id: "roof" + i, t: "roof", i, name, color, goods: {} }));
+    if (this.tab === "editar") return [{ id: "move", t: "move", name: "Mover móvel", goods: {} }, ...(s.techs.has("currency") ? [{ id: "sell", t: "sell", name: "Vender móvel", goods: {} }] : []), { id: "erase", t: "erase", name: "Demolir", goods: {} }];
+    return Object.values(FURNITURE).filter((d) => d.cat === this.tab && s.knowsFurn(d.id)).map((d) => ({ id: d.id, t: "furn", type: d.id, name: d.name, goods: d.goods }));
   }
   tool() { const list = this.options(); return list.find((o) => o.id === this.pick[this.tab]) || list[0] || null; }
   colorOf(o) { return (o.t === "wall" ? WALLS : FLOORS)[o.mat].look[o.t === "wall" ? 1 : 0]; }
-  price(o) { return o.t === "furn" ? furniturePrice(this.s, o.type) : goodsPrice(this.s, o.goods) * 1.08; }
+  bags() { return bagsNear(this.s, this.seat.you); }
+  lack(o) { return lacking(this.bags(), o.goods); }
 
   /* ---------- Quadro ---------- */
   play(dt) {
@@ -75,15 +78,12 @@ export class Builder {
   setTab(id) { this.tab = id; this.anchor = null; if (this.carry) this.drop(); this.refresh(); }
   choose(id) { this.pick[this.tab] = id; this.refresh(); }
   refresh() { this.seat.ui.tools(this); }
-  close() { const { seat } = this; if (this.carry) this.drop(); this.settle(); seat.builder = null; seat.ui.tools(null); if (this.s.city && this.b.workers.length) assign(this.s, this.b); const w = this.s.world; Object.assign(seat.you, w.freeSpot(seat.you.x, seat.you.y)); }
+  close() { const { seat } = this; if (this.carry) this.drop(); this.settle(); seat.builder = null; seat.ui.tools(null); if (this.b.workers.length) assign(this.s, this.b); const w = this.s.world; Object.assign(seat.you, w.freeSpot(seat.you.x, seat.you.y)); if (seat.you.home == null && this.b.beds && this.b.owner === seat.you.id && !this.b.biz) { seat.you.home = this.b.id; seat.toast("Agora você mora aqui."); } }
 
   /* ---------- Aplicar ---------- */
-  pay(goods, mult = 1) {
-    const { you } = this.seat; const before = you.money;
-    if (you.rest < 3) return "Você está exausto demais para construir.";
-    const e = payGoods(this.s, goods, you.inv, you, mult * 1.08); if (e) return e;
-    const cost = before - you.money; if (cost) { this.s.finance("Obras e móveis", -cost); this.spent += cost; }
-    return null;
+  /** Material sai da mochila e dos seus estoques por perto: nada aparece comprado do nada. */
+  pay(goods) {
+    if (this.seat.you.rest < 3) return "Você está exausto demais para construir."; const bags = this.bags(); const e = lacking(bags, goods); if (e) return e; spend(bags, goods); return null;
   }
   apply(t, quiet = false) {
     const e = this.act(t);
@@ -100,7 +100,7 @@ export class Builder {
       if (o) return "Há um móvel aqui."; if (st.wall[k] === t.mat && !st.cut[k]) return null;
       const e = this.pay(t.goods); if (e) return e;
       if (st.wall[k]) refund(pieceCost({ t: "wall", mat: st.wall[k] }), you.inv);
-      st.setWall(k, t.mat, st.cut[k]); tired(0.22); seat.sfx("build"); seat.count("walls", 1); return null;
+      st.setWall(k, t.mat, st.cut[k]); tired(0.35); seat.sfx("build"); s.deed("wall", 1); return null;
     }
     if (t.t === "cut") {
       if (!st.wall[k]) return "Portas e janelas entram em uma parede."; if (st.cut[k] === t.cut) return null;
@@ -110,7 +110,7 @@ export class Builder {
     if (t.t === "floor") { if (st.floor[k] === t.mat) return null; const e = this.pay(t.goods); if (e) return e; st.setFloor(k, t.mat); tired(0.08); seat.sfx("pickup"); return null; }
     if (t.t === "furn") {
       if (!st.fits(b, t.type, c, r)) return "Não cabe aqui.";
-      const e = this.pay(t.goods, 1.12); if (e) return e;
+      const e = this.pay(t.goods); if (e) return e;
       st.put(b, t.type, c, r, { flip: this.flip }); tired(0.3); seat.sfx("build"); seat.count("furniture", 1); return null;
     }
     if (t.t === "roof") { b.roof = t.i; return null; }
@@ -121,7 +121,7 @@ export class Builder {
     if (t.t === "sell") return o ? this.sell(o) : "Aponte para um móvel.";
     if (t.t === "erase") {
       if (o) { this.emptyInto(o); refund(FURNITURE[o.type].goods, you.inv, 0.5 * (1 - (o.wear || 0) * 0.5)); st.lift(o); seat.sfx("breaks"); return null; }
-      if (st.wall[k]) { refund(pieceCost({ t: "wall", mat: st.wall[k], cut: st.cut[k] }), you.inv); st.setWall(k, 0); tired(0.15); seat.sfx("breaks"); return null; }
+      if (st.wall[k]) { refund(pieceCost({ t: "wall", mat: st.wall[k], cut: s.canMake("plank") ? st.cut[k] : 0 }), you.inv); st.setWall(k, 0); tired(0.15); seat.sfx("breaks"); return null; }
       if (st.floor[k]) { refund(FLOORS[st.floor[k]].cost, you.inv, 0.3); st.setFloor(k, 0); return null; }
       return "Nada para demolir aqui.";
     }
@@ -129,7 +129,7 @@ export class Builder {
   }
   emptyInto(o) { if (o.item && o.n) put(this.b.stock, o.item, o.n); }
   sell(o) {
-    const { s, seat } = this; const { you } = seat; const d = FURNITURE[o.type];
+    const { s, seat } = this; const { you } = seat; const d = FURNITURE[o.type]; if (!seat.act.nearMarket()) return "Venda móveis perto do posto de troca.";
     this.emptyInto(o);
     const bag = {}; refund(d.goods, bag, 0.75 * (1 - (o.wear || 0) * 0.6)); let got = 0;
     for (const id of Object.keys(bag)) got += s.market.sell(bag, id, bag[id]);
@@ -152,7 +152,7 @@ export class Builder {
     if (total(goods) && this.seat.you.rest < 8) return "Descanse antes de erguer um cômodo inteiro.";
     const e = this.pay(goods); if (e) return e;
     for (const q of list) lay(this.s, b, q);
-    this.seat.you.rest = Math.max(0, this.seat.you.rest - list.length * 0.18); this.seat.count("walls", list.length);
+    this.seat.you.rest = Math.max(0, this.seat.you.rest - list.length * 0.22); this.s.deed("wall", list.filter((q) => q.t === "wall").length);
     // Se nada liga o cômodo novo ao resto, abre uma porta ao sul.
     const door = list.filter((q) => q.t === "wall" && q.r === y1 && q.c > x0 && q.c < x1); const q = door[Math.floor(door.length / 2)];
     if (q) st.setWall(st.key(q.c, q.r), t.mat, DOOR);

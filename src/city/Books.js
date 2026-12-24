@@ -13,7 +13,9 @@ export const LABELS = { sales: "Vendas", goods: "Mercadorias e insumos", wages: 
 export function book(b, label, n) { b.till += n; const t = (b.books ||= { today: {}, hist: [] }).today; t[label] = (t[label] || 0) + n; }
 export const profitOf = (t) => Object.keys(LABELS).reduce((n, k) => n + (t?.[k] || 0), 0);
 export const profitAvg = (b, n = 7) => { const h = (b.books?.hist || []).slice(-n); return h.length ? h.reduce((v, x) => v + profitOf(x), 0) / h.length : 0; };
-export const POWER = 0.28; // Preço da energia por unidade de potência e hora.
+export const POWER = 0.12; // Preço da energia por unidade de força e hora, pago ao dono da roda ou da usina.
+/** Custo da força para esta máquina: de graça quando a fonte é do próprio dono. */
+export const billPower = (s, b, d) => (d.drive && s.powerOwner(b) !== s.bossId(b) ? d.power * POWER : 0);
 
 /** Quanto o dono pode e quer pôr do próprio bolso para a empresa não parar. */
 export function fund(s, b, n) {
@@ -37,16 +39,16 @@ export function source(s, b, id, n) {
 export function closeDay(s, b) {
   const boss = s.person(s.bossId(b)); const pub = s.isPublic(b);
   let owed = 0; for (const id of b.workers) { const p = s.person(id); if (p) owed += p.owed; }
-  const bill = b.kwh ? b.kwh * POWER * (s.grid ? 1 : 1.8) : 0; const rent = b.tenant != null ? s.leaseOf(b) : 0;
+  const source = b.kwh ? s.powerOwner(b) : null; const bill = b.kwh && source !== s.bossId(b) ? b.kwh * POWER : 0; const rent = b.tenant != null ? s.leaseOf(b) : 0;
   if (!pub && b.till < owed + bill + rent) fund(s, b, owed + bill + rent - b.till);
   for (const id of [...b.workers]) {
     const p = s.person(id); if (!p) continue; if (p.owed <= 0.01) continue;
-    const q = pub ? s.gov.pay(p.owed) : Math.min(p.owed, Math.max(0, b.till));
+    const q = pub ? s.publicPay(p.owed, b) : Math.min(p.owed, Math.max(0, b.till));
     if (!pub) book(b, "wages", -q); p.money += q; p.earned += q; if (p.you && q) s.finance("Salário", q, p);
     p.unpaid = q < p.owed * 0.7 ? (p.unpaid || 0) + 1 : 0; p.owed = 0;
   }
   if (pub) { b.kwh = 0; return; }
-  if (bill) { const q = Math.min(bill, Math.max(0, b.till)); book(b, "power", -q); s.gov.collect(q); b.dark = q < bill * 0.5; } b.kwh = 0;
+  if (bill) { const q = Math.min(bill, Math.max(0, b.till)); book(b, "power", -q); s.pay(source, q, "Energia vendida"); } b.kwh = 0;
   if (rent) { const q = Math.min(rent, Math.max(0, b.till)); book(b, "rent", -q); s.pay(b.owner, q, "Aluguéis"); b.late = q < rent * 0.5 ? (b.late || 0) + 1 : 0; }
   // Imposto só sobre o que sobrou no dia.
   const t = b.books?.today || {}; const gain = profitOf(t); if (gain > 0) { const q = Math.min(b.till, gain * s.gov.tax); book(b, "tax", -q); s.gov.collect(q); }
@@ -70,7 +72,7 @@ export function shut(s, b) {
   const boss = s.bossId(b); for (const id of [...b.workers]) { const p = s.person(id); if (p) leave(s, p, "a empresa fechou"); }
   for (const o of b.furn || []) if (o.n) { b.stock[o.item] = (b.stock[o.item] || 0) + o.n; o.n = 0; o.item = null; }
   for (const id of Object.keys(b.stock)) b.till += s.market.sell(b.stock, id, b.stock[id]); b.stock = {};
-  s.pay(boss, Math.max(0, b.till), "Encerramento de empresa"); b.till = 0; b.last = b.biz?.kind; b.biz = null; b.books = null; b.trouble = 0; b.late = 0; b.put = 0; b.tenant = null; b.dark = false; b.posts = {}; b.profit = 0; b.cost = null; b.vacantAt = s.day;
+  s.pay(boss, Math.max(0, b.till), "Encerramento de empresa"); b.till = 0; b.last = b.biz?.kind; b.biz = null; b.books = null; b.trouble = 0; b.late = 0; b.put = 0; b.tenant = null; b.posts = {}; b.profit = 0; b.cost = null; b.vacantAt = s.day;
 }
 
 /** Patrões ajustam o salário ao mercado de trabalho e ao que a hora de cada um rende. */

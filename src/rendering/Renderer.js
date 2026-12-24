@@ -6,15 +6,18 @@ import { collectLot, openness } from "./Structures.js";
 import { furnSprite } from "./Furniture.js";
 import { lotAt } from "../play/furnishing.js";
 import { FASHION } from "../data/people.js";
-import { eraOf } from "../data/eras.js";
+import { placeById } from "../data/places.js";
+import { seenAt, stageOf } from "../frontier/explore.js";
+import { burning } from "../frontier/fire.js";
 import { GATHER, recipeById } from "../data/recipes.js";
 import { stamp, PX, sprite, cached } from "./paint.js";
 import { itemIcon } from "./ItemIcons.js";
-import { human, object, stump } from "./Sprites.js";
+import { human, object, stump, siteSprite } from "./Sprites.js";
 import { paintGround, paintTile, paintMinimap } from "./Ground.js";
 import { drawBuilding, buildingSprite, chimneys, lit } from "./Buildings.js";
 
 const ICON = { atendente: "jewel", cozinheiro: "meal", operario: "toolIron", gerente: "book", construtor: "toolStone", professor: "book", saude: "medicine", servidor: "book" };
+const TRADER = { hair: "#8a6a44", skin: "#c98f62", shirt: "#7a3f58", trim: "#e0be6c", pants: "#3a3020", boots: "#4a362a", hat: "#5a3a5e", beard: true };
 /* RENDER — só lê o estado. Ordem: chão, objetos por profundidade, fumaça, luz, clima, textos. */
 const cart = () => cached("cart", () => sprite(26, 17, (p) => { p(2, 5, 15, 7, "#8d5f35"); p(2, 5, 15, 1, "#c79a5c"); p.oval(9, 4, 7, 4, "#e6dcc0"); p.oval(5, 13, 3, 3, "#5f3d22"); p.oval(14, 13, 3, 3, "#5f3d22"); p(17, 9, 3, 1, "#5f3d22"); p(19, 6, 6, 5, "#7a5a42"); p(23, 3, 3, 4, "#7a5a42"); p(19, 11, 1, 4, "#4a362a"); p(23, 11, 1, 4, "#4a362a"); }));
 
@@ -51,11 +54,11 @@ export class Renderer {
   }
   zoomBy(k) { this.userZoom = clamp(Math.round((this.userZoom + k) * 4) / 4, 0.5, 2); this.resize(); }
 
-  setWorld(s) { this.season = s.season; this.modern = s.world.modern = s.era >= 6; this.ground = paintGround(s.world, s.season); this.refreshMinimap(s); }
-  refreshMinimap(s) { this.minimap = paintMinimap(s.world, s.buildings, BUILDINGS); }
+  setWorld(s) { this.season = s.season; this.modern = s.world.modern = s.modern; this.ground = paintGround(s.world, s.season); this.refreshMinimap(s); }
+  refreshMinimap(s) { this.minimap = paintMinimap(s.world, s.buildings, BUILDINGS, s.quiet ? null : (c, r) => seenAt(s, c, r)); }
 
   sync(s) {
-    if (this.season !== s.season || this.modern !== s.era >= 6) { this.setWorld(s); s.world.dirtyTiles.length = 0; return; }
+    if (this.season !== s.season || this.modern !== s.modern) { this.setWorld(s); s.world.dirtyTiles.length = 0; return; }
     if (!s.world.dirtyTiles.length) return;
     const g = this.ground.getContext("2d");
     for (const [c, r] of s.world.dirtyTiles) for (const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) if (c + a >= 0 && r + b >= 0 && c + a < s.world.cols && r + b < s.world.rows) paintTile(g, s.world, c + a, r + b, s.season);
@@ -99,6 +102,8 @@ export class Renderer {
     }
     if (you) list.push([you.y, () => this.you(game, t)]);
     for (const c of s.trade.caravans) { const q = this.caravanSpot(game, c); if (q && seen(q)) list.push([q.y, () => { this.shadow(q.x, q.y, 22); stamp(ctx, cart(), q.x, q.y, { flip: q.flip }); }]); }
+    const q = s.trader; if (q && seen(q)) list.push([q.y, () => { this.shadow(q.x, q.y, 20); stamp(ctx, cart(), q.x + 34, q.y - 4); stamp(ctx, human("trader", TRADER, "down", 0), q.x, q.y); }]);
+    this.links(s, t);
     list.sort((a, b) => a[0] - b[0]).forEach(([, f]) => f());
 
     if (game.buildType) this.preview(game);
@@ -122,7 +127,7 @@ export class Renderer {
       if (!b.lot) continue; const z = sizeOf(b);
       if ((b.c + z.w) * TILE < v.x0 || b.c * TILE > v.x1 || (b.r + z.h) * TILE < v.y0 || b.r * TILE - 60 > v.y1) continue;
       const open = openness(this, b, b === within, dt); if (open > 0.5) this.openLots.push(b);
-      if (!b.area && !s.city) list.push([b.r * TILE - 50, () => this.stakes(b, z)]);
+      if (!b.area && !b.site) list.push([b.r * TILE - 50, () => this.stakes(b, z)]);
       collectLot(this.ctx, s, b, list, { open, snow: s.season === 3, night: s.night, busyTiles, ...(s.signOf?.(b) || {}) });
     }
   }
@@ -142,6 +147,14 @@ export class Renderer {
     ctx.strokeStyle = good ? "#b8f09c" : "#ff9a86"; ctx.strokeRect(g.c * TILE + 1, g.r * TILE + 1, g.w * TILE - 2, g.h * TILE - 2);
   }
 
+  /** Esteiras entre lugares, com a mercadoria passando. */
+  links(s, t) {
+    const { ctx } = this; const mid = (b) => { const z = sizeOf(b); return [(b.c + z.w / 2) * TILE, (b.r + z.h / 2) * TILE]; };
+    for (const l of s.links) {
+      const a = s.building(l.from); const b = s.building(l.to); if (!a || !b) continue; const [x0, y0] = mid(a); const [x1, y1] = mid(b); const n = Math.hypot(x1 - x0, y1 - y0); const go = l.on ? t * 26 : 0;
+      ctx.save(); ctx.translate(x0, y0); ctx.rotate(Math.atan2(y1 - y0, x1 - x0)); ctx.fillStyle = "#24282d"; ctx.fillRect(0, -8, n, 16); ctx.fillStyle = "#5d666e"; ctx.fillRect(0, -8, n, 2); ctx.fillRect(0, 6, n, 2); ctx.fillStyle = "#3a4046"; for (let x = go % 12; x < n; x += 12) ctx.fillRect(x, -6, 2, 12); if (l.on && l.last) for (let x = go % 64; x < n; x += 64) ctx.drawImage(itemIcon(l.last), x - 8, -9, 17, 17); ctx.restore();
+    }
+  }
   shadow(x, y, r) { const { ctx } = this; ctx.fillStyle = "rgba(8,12,10,.28)"; ctx.beginPath(); ctx.ellipse(Math.round(x), Math.round(y), r, r * 0.38, 0, 0, 7); ctx.fill(); }
 
   water(world, v, t) {
@@ -166,7 +179,8 @@ export class Renderer {
       drawBuilding(ctx, o.b, o, t, s.season, hide ? 0.45 : 1);
       return;
     }
-    if (!["herb", "claypit", "shoal", "branch", "pebble", "burrow"].includes(o.type)) this.shadow(o.x, o.y - 2, o.type === "tree" ? 20 : 14);
+    if (o.type === "site") { const p = placeById[o.site]; const left = stageOf(s, o.site); ctx.fillStyle = "rgba(8,12,10,.28)"; ctx.fillRect(o.x - 40, o.y - 6, 82, 10); stamp(ctx, siteSprite(p.look), o.x, o.y, { alpha: left ? 1 : 0.82 }); return; }
+    if (!["sandpit", "salt", "herb", "claypit", "shoal", "branch", "pebble", "burrow"].includes(o.type)) this.shadow(o.x, o.y - 2, o.type === "tree" ? 20 : 14);
     const hide = you && o.type === "tree" && Math.abs(you.x - o.x) < 30 && you.y < o.y && you.y > o.y - 78;
     const k = o.shake > 0 ? Math.sin(o.shake * 70) * 3 : 0;
     stamp(ctx, object(o.type, { v: o.v, season: s.season }, t), o.x + k, o.y, { alpha: hide ? 0.45 : 1 });
@@ -182,7 +196,7 @@ export class Renderer {
     this.shadow(p.x, p.y, child * 5);
     const spr = human(Object.values(L).join(), L, p.dir, p.moving ? Math.floor(p.id + t * 7) : 0);
     if (p.asleep) { ctx.save(); ctx.translate(Math.round(p.x), Math.round(p.y)); ctx.rotate(Math.PI / 2); stamp(ctx, spr, 0, 10, { scale: child }); ctx.restore(); return; }
-    const busy = p.mode === "work" && !p.path && p.job && !p.job.rest && !p.idle;
+    const busy = (p.mode === "work" || p.task) && !p.idle && p.mode !== "sleep" && !p.path && p.busyAt > s.t - 0.4 || p.mode === "work" && !p.path && p.job && !p.job.rest && !p.idle;
     stamp(ctx, spr, p.x, p.y - (busy ? Math.abs(Math.sin(t * 5 + p.id)) * 2 : 0), { flip: p.dir === "left", scale: child });
     if (busy) this.swing(p, this.workIcon(s, p), t + p.id);
     if (p.mode === "market" && p.path && p.job?.item) ctx.drawImage(itemIcon(p.job.item), Math.round(p.x - 8), Math.round(p.y - 62), 16, 16);
@@ -194,6 +208,7 @@ export class Renderer {
     ctx.drawImage(spr, 0, 0, spr.width, cut, Math.round(x - (spr.width * k) / 2), Math.round(y), Math.round(spr.width * k), Math.round(cut * k));
   }
   workIcon(s, p) {
+    if (p.task) { const { task: k } = p; if (k.item) return k.item; if (k.r) return Object.keys(recipeById[k.r].out)[0]; return { build: "toolStone", farm: "grain", tend: "wood", fix: "gear", manage: "paper" }[k.kind] || "wood"; }
     if (p.job.item) return p.job.item;
     if (p.job.site) return "toolStone";
     if (p.job.role && ICON[p.job.role]) return ICON[p.job.role];
@@ -212,7 +227,7 @@ export class Renderer {
     const p = s.you;
     const L = lookOf(p, s.era);
     this.shadow(p.x, p.y, 11);
-    ctx.strokeStyle = eraOf(s.era).accent; ctx.lineWidth = 1.5; ctx.globalAlpha = 0.8; ctx.beginPath(); ctx.ellipse(p.x, p.y, 14, 6, 0, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.strokeStyle = "#f0c46c"; ctx.lineWidth = 1.5; ctx.globalAlpha = 0.8; ctx.beginPath(); ctx.ellipse(p.x, p.y, 14, 6, 0, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
     stamp(ctx, human(Object.values(L).join(), L, p.dir, game.moving ? Math.floor(t * 9) : 0), p.x, p.y, { flip: p.dir === "left" });
     const m = s.building(p.mark); // Seta até o lugar marcado.
     if (m) { const z = sizeOf(m); const x = (m.c + z.w / 2) * TILE; const y = (m.r + z.h) * TILE; if (Math.hypot(x - p.x, y - p.y) > 130) { const a = Math.atan2(y - p.y, x - p.x); ctx.save(); ctx.translate(Math.round(p.x + Math.cos(a) * 46), Math.round(p.y - 16 + Math.sin(a) * 34)); ctx.rotate(a); ctx.fillStyle = "#15120f"; ctx.beginPath(); ctx.moveTo(13, 0); ctx.lineTo(-8, -10); ctx.lineTo(-8, 10); ctx.fill(); ctx.fillStyle = "#ffd23f"; ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(-6, -7); ctx.lineTo(-6, 7); ctx.fill(); ctx.restore(); } }
@@ -228,14 +243,14 @@ export class Renderer {
     const { center } = s.world;
     const a = { x: center.c * TILE, y: (center.r + 3) * TILE };
     const right = c.place === "rioclaro";
-    const b = { x: right ? s.world.width - 60 : 60, y: 43 * TILE };
+    const b = { x: right ? s.world.width - 60 : 60, y: a.y };
     return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * Math.min(1, k * 4), flip: right !== out < back };
   }
 
   preview(game) {
     const { ctx } = this;
     const { c, r, ok } = game.ghost;
-    const d = BUILDINGS[game.buildType];
+    const d = game.buildType === "road" ? { w: 1, h: 1, flat: true } : BUILDINGS[game.buildType];
     ctx.fillStyle = ok ? "rgba(140,220,120,.3)" : "rgba(220,90,70,.35)";
     ctx.fillRect(c * TILE, r * TILE, d.w * TILE, d.h * TILE);
     ctx.strokeStyle = ok ? "#b8f09c" : "#ff9a86"; ctx.lineWidth = 2;
@@ -247,9 +262,9 @@ export class Renderer {
     const { ctx } = this;
     for (const o of s.world.nodes.building || s.world.objects) {
       if (!o.b?.done || !seen(o)) continue;
-      const on = BUILDINGS[o.b.type].housing ? s.season === 3 || s.night > 0.4 : o.b.workers.length && s.hour > 6 && s.hour < 18;
+      const { gen } = BUILDINGS[o.b.type]; const on = gen ? gen.burn && o.b.spin > 0.05 : BUILDINGS[o.b.type].housing ? s.season === 3 || s.night > 0.4 : o.b.workers.length && s.hour > 6 && s.hour < 18;
       if (!on) continue;
-      const big = o.b.type === "factory" || o.b.type === "power";
+      const big = !!gen;
       for (const [x, y] of chimneys(o.b, o)) for (let i = 0; i < (big ? 6 : 4); i++) {
         const k = (t * 0.28 + i / (big ? 6 : 4) + x * 0.01) % 1;
         ctx.globalAlpha = (1 - k) * (big ? 0.5 : 0.35); ctx.fillStyle = big ? "#4a474c" : "#c9c9c4";
@@ -300,8 +315,10 @@ export class Renderer {
     if (s.you) hole(s.you.x, s.you.y - 14, 130, 0.9);
     const lamp = electric ? "#dff0ff" : "#ffc36a";
     for (const b of this.openLots || []) for (const o of b.furn) { const d = FURNITURE[o.type]; if (d.light) hole((o.c + 0.5) * TILE, (o.r + 0.5) * TILE, d.light, 0.9, "#ffc36a"); }
-    for (const b of s.buildings) if (b.lot && b.area && !b.dark) { const [c, r] = b.doors?.[0] || [b.c, b.r]; hole((c + 0.5) * TILE, (r + 1) * TILE, 110, 0.75, lamp); if (this.openLots?.includes(b)) hole((b.c + sizeOf(b).w / 2) * TILE, (b.r + sizeOf(b).h / 2) * TILE, sizeOf(b).w * 26, 0.7); }
+    for (const b of s.buildings) if (b.lot && b.area && (s.powered(b) || this.warmLight(b))) { const [c, r] = b.doors?.[0] || [b.c, b.r]; const l = s.powered(b) ? "#dff0ff" : "#ffc36a"; hole((c + 0.5) * TILE, (r + 1) * TILE, 110, 0.75, l); if (this.openLots?.includes(b)) hole((b.c + sizeOf(b).w / 2) * TILE, (b.r + sizeOf(b).h / 2) * TILE, sizeOf(b).w * 26, 0.7); }
+    if (s.trader) hole(s.trader.x, s.trader.y - 20, 120, 0.8, "#ffc36a"); for (const b of s.fires) if (burning(b)) hole((b.c + 0.5) * TILE, b.r * TILE, (b.fuel > 4 ? 240 : 150) * flick, 0.95, "#ff9d4a");
     for (const o of s.world.objects) {
+      if (o.b && BUILDINGS[o.b.type].pole && o.b.done && s.powered(o.b)) hole(o.x, o.y - 70, 170, 0.8, "#dff0ff");
       if (o.def.light) hole(o.x, o.y - 14, o.def.light * flick, 0.95, o.def.glow);
       if (o.b?.done && lit(o.b.type)) { hole(o.x - 24, o.y - 30, electric ? 150 : 95, 0.8, lamp); hole(o.x + 24, o.y - lit(o.b.type), electric ? 150 : 80, 0.7, lamp); }
       else if (o.b?.done && ["plaza", "market"].includes(o.b.type)) hole(o.x, o.y + 10, 170, 0.8, lamp);
@@ -321,6 +338,8 @@ export class Renderer {
     ctx.translate(-ox, -oy);
   }
 
+  /** Casa habitada sem eletricidade ainda tem um fogo ou vela lá dentro. */
+  warmLight(b) { return b.furn.some((o) => FURNITURE[o.type].light || FURNITURE[o.type].cook) && b.ver != null; }
   text(str, x, y, color, size = 12) {
     const { ctx } = this;
     ctx.font = `700 ${size}px "Trebuchet MS", "Segoe UI", sans-serif`;
@@ -335,10 +354,12 @@ export class Renderer {
       if (p === you || p.away || (p.asleep && p.home != null)) continue;
       const near = you && Math.hypot(p.x - you.x, p.y - you.y) < 95;
       const h = p.age < 14 ? 36 : 54;
-      if (p.sick) this.text("✚", p.x, p.y - h - 12, "#8fe0a0", 15); else if (p.food < 12) this.text("!", p.x, p.y - h - 12, "#ff9a70", 17);
+      if (p.guest) this.text("?", p.x, p.y - h - 14 + Math.sin(t * 4) * 2, "#ffd23f", 18); else if (p.sick) this.text("✚", p.x, p.y - h - 12, "#8fe0a0", 15); else if (p.food < 12) this.text("!", p.x, p.y - h - 12, "#ff9a70", 17);
       if (p.talk > s.t) this.text("…", p.x, p.y - h - 6 + Math.sin(t * 5 + p.id) * 2, "#fff", 18);
       if (near || focus?.person === p) this.text(p.name, p.x, p.y - h, s.you.partner === p.id ? "#ffb0c0" : "#e9e4d2", 11);
     }
+    if (s.trader && you && Math.hypot(s.trader.x - you.x, s.trader.y - you.y) < 420) this.text("Mascate", s.trader.x, s.trader.y - 56, "#ffd98a", 12);
+    for (const o of s.world.objects) if (o.type === "site" && you && Math.hypot(o.x - you.x, o.y - you.y) < 260 && stageOf(s, o.site)) this.text("?", o.x, o.y - 72 + Math.sin(t * 3) * 3, "#ffd23f", 20);
     for (const f of game.floaters) { this.ctx.globalAlpha = clamp(f.life * 2.5, 0, 1); this.text(f.text, f.x, f.y, f.color, f.big ? 18 : 13); }
     this.ctx.globalAlpha = 1;
   }
