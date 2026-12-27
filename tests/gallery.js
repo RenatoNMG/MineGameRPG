@@ -28,9 +28,13 @@ export function scene(g) {
   const draw = (name, n = 2) => { try { for (let i = 0; i < n; i++) R.draw(seat); } catch (e) { bad.push(`${name}: ${e.message}`); } const e = gl.getError(); if (e) bad.push(`${name}: erro WebGL ${e}`); };
   const go = (c, r) => { Object.assign(s.you, s.world.freeSpot(c * 32, r * 32)); g.camera.follow(s.you, s.world, 9); };
   const list = buildings(g, 50, 70); const lots = rooms(g, 84, 70); const day = Math.floor(s.t / 24) * 24;
-  for (let k = 0; k < 4; k++) for (const h of [7, 13, 23]) { s.t = k * 48 + h; go(65, 80); draw(`estação ${k}, ${h} h`); for (const b of lots) { go(b.c + 8, b.r + 7); draw(`cômodo ${b.r}, estação ${k}, ${h} h`); } }
-  s.t = day + 12; go(65, 96); let worst = 0; draw("mira"); for (let x = 5; x < R.cw; x += R.cw / 9) for (let y = 5; y < R.ch; y += R.ch / 7) { const p = R.pick(x, y, g.camera); const q = R.project(p.x, p.y); worst = Math.max(worst, Math.hypot(q.x - x, q.y - y)); } if (!(worst < 0.5)) bad.push(`mira errada em ${worst} pixels`);
+  const view = (behind, yaw = Math.PI) => { g.camera.behind = behind; g.camera.yaw = yaw; R.cut(seat); }; const was = g.camera.behind;
+  for (const behind of [true, false]) for (let k = 0; k < 4; k++) for (const h of [7, 13, 23]) { s.t = k * 48 + h; view(behind, k * 1.7); go(65, 80); draw(`estação ${k}, ${h} h`); for (const b of lots) { go(b.c + 8, b.r + 7); draw(`cômodo ${b.r}, estação ${k}, ${h} h`); } }
+  for (const behind of [true, false]) { s.t = day + 12; view(behind); go(65, 96); let worst = 0; let n = 0; draw("mira"); for (let x = 5; x < R.cw; x += R.cw / 9) for (let y = 5; y < R.ch; y += R.ch / 7) { const p = R.pick(x, y, g.camera); if (Math.hypot(p.x - s.you.x, p.y - s.you.y) > 1500) continue; n++; const q = R.project(p.x, p.y); worst = Math.max(worst, Math.hypot(q.x - x, q.y - y)); } if (!(worst < 0.5) || n < 20) bad.push(`mira errada em ${worst} pixels (${n} pontos)`); }
+  // Olhando em volta: o jogador nunca some atrás de nada, e a câmera nunca entra na serra.
+  view(true); for (const [c, r] of [[65, 80], [lots[0].c + 8, lots[0].r + 7], [70, 76]]) for (let a = 0; a < 6.3; a += 0.4) { g.camera.yaw = a; go(c, r); draw(`volta em ${c}, ${r}`, 3); const p = R.project(s.you.x, s.you.y, 25); if (!p.front || p.x < 0 || p.y < 0 || p.x > R.cw || p.y > R.ch) bad.push("jogador fora da vista"); if (R.terrain.at(R.eye[0], R.eye[2]) > R.eye[1]) bad.push("câmera dentro da serra"); }
+  view(false);
   for (const [id] of [...list, ["road"]]) for (const ok of [true, false]) { seat.buildType = id; seat.ghost = { c: 64, r: 95, ok }; draw(`prévia ${id}`, 1); } seat.buildType = null; seat.ghost = { c: 0, r: 0, ok: false };
-  for (const d of Object.values(FURNITURE)) for (const flip of [false, true]) { seat.builder = { b: lots[0], ghost: () => ({ c: lots[0].c + 2, r: lots[0].r + 9, w: d.w, h: d.h, ok: flip, flip, type: d.id }) }; go(lots[0].c + 8, lots[0].r + 7); draw(`prévia ${d.id}`, 1); } seat.builder = null;
+  for (const d of Object.values(FURNITURE)) for (const flip of [false, true]) { seat.builder = { b: lots[0], ghost: () => ({ c: lots[0].c + 2, r: lots[0].r + 9, w: d.w, h: d.h, ok: flip, flip, type: d.id }) }; go(lots[0].c + 8, lots[0].r + 7); draw(`prévia ${d.id}`, 1); } seat.builder = null; view(was);
   return [...new Set(bad)].slice(0, 15);
 }

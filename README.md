@@ -19,7 +19,10 @@ Com o comando acima, abra `http://localhost:4173`. O jogo salva sozinho no naveg
 | Tecla | Controle (Xbox) | Ação |
 | --- | --- | --- |
 | W A S D ou setas | analógico esquerdo | andar |
-| roda do mouse | analógico direito move a câmera | aproximar |
+| arrastar o mouse | analógico direito | girar a câmera |
+| Q | | câmera de volta às costas |
+| Z | menu de pausa | câmera de trás ou de cima |
+| roda do mouse | | aproximar |
 | Espaço, E ou clique | A | agir, conversar, usar |
 | Shift | RT | correr |
 | R | X | comer |
@@ -34,7 +37,9 @@ O jogo percebe sozinho qual aparelho está em uso e troca as dicas na tela.
 
 **Dois jogadores:** no menu de pausa, escolha "Jogar em 2". A tela se divide. Com dois controles, cada um fica com o seu; com um só, ele é do jogador 2 e o jogador 1 usa teclado e mouse. Dinheiro, mochila, casa e empresas são separados, no mesmo mundo. O tempo só acelera no sono ou no trabalho quando os dois estão ocupados.
 
-No celular há direcional e botões na tela.
+A câmera fica atrás de quem joga e "para a frente" é para onde ela olha. Ao construir, a vista passa sozinha para cima e depois volta.
+
+**No celular** a tela tem controles próprios, em pé ou deitado: o polegar esquerdo anda (o direcional nasce onde você toca), o direito age, come e corre, arrastar o dedo no mundo gira a câmera e dois dedos aproximam. A barra de baixo abre as janelas mais usadas, e "Mais" traz todas as outras, a pausa, a troca de câmera e a tela cheia.
 
 ## Como funciona
 

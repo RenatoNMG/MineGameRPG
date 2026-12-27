@@ -16,15 +16,17 @@ const FTEX = { spots: "spots", board: "board", tile: "tile", weave: "weave", par
 
 /** Portas do imóvel: posição, material e se a passagem corre de leste a oeste. */
 export function doorsIn(st, b) {
-  const z = sizeOf(b); const out = [];
-  for (let r = b.r; r < b.r + z.h; r++) for (let c = b.c; c < b.c + z.w; c++) { const k = st.key(c, r); if (st.wall[k] && st.cut[k] === DOOR) out.push({ k, c, r, ns: !(st.wall[k - 1] && st.wall[k + 1]) && !!(st.wall[k - st.cols] || st.wall[k + st.cols]), glass: st.wall[k] === 8, north: !st.wall[k - st.cols] && !st.room[k - st.cols] }); }
+  const z = sizeOf(b); const out = []; const free = (k) => !st.wall[k] && !st.room[k];
+  for (let r = b.r; r < b.r + z.h; r++) for (let c = b.c; c < b.c + z.w; c++) { const k = st.key(c, r); if (st.wall[k] && st.cut[k] === DOOR) out.push({ k, c, r, ns: !(st.wall[k - 1] && st.wall[k + 1]) && !!(st.wall[k - st.cols] || st.wall[k + st.cols]), glass: st.wall[k] === 8, out: { n: free(k - st.cols), s: free(k + st.cols), w: free(k - 1), e: free(k + 1) } }); }
   return out;
 }
-export function walls(st, b, open) {
+/** `far`: null para o imóvel fechado, ou o lado (n, s, w, e) que continua alto quando se vê por dentro. */
+export function walls(st, b, far) {
+  const open = !!far; const step = { n: -st.cols, s: st.cols, w: -1, e: 1 }[far] || 0;
   const g = new Mesh(); const z = sizeOf(b); const W = (k) => st.wall[k];
   for (let r = b.r; r < b.r + z.h; r++) for (let c = b.c; c < b.c + z.w; c++) {
     const k = st.key(c, r); const m = W(k); if (!m) continue; const { look, art } = WALLS[m]; const x = (c - b.c + 0.5) * TILE; const y = (r - b.r + 0.5) * TILE; const tex = TEX[art]; const face = look[1]; const cap = shade(look[0], 0.1); const cut = st.cut[k];
-    const n = W(k - st.cols), s = W(k + st.cols), w = W(k - 1), e = W(k + 1); const back = !n && !st.room[k - st.cols]; const H = !open || back ? HIGH : LOW; const T = THICK / 2;
+    const n = W(k - st.cols), s = W(k + st.cols), w = W(k - 1), e = W(k + 1); const back = open && !st.wall[k + step] && !st.room[k + step]; const H = !open || back ? HIGH : LOW; const T = THICK / 2;
     const bar = (x0, z0, x1, z1, y0, y1, color = face, t = tex) => { if (x1 - x0 < 0.1 || z1 - z0 < 0.1 || y1 <= y0) return; g.pat(t).box(x0, y0, z0, x1 - x0, y1 - y0, z1 - z0, color, "bt"); g.pat(0).quad([x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1], y1 >= H ? cap : shade(face, 0.1), null, [0, 1, 0]); };
     if (cut && (w || e || (!n && !s))) { opening(false); if (n) bar(x - T, y - 16, x + T, y - T, 0, H); if (s) bar(x - T, y + T, x + T, y + 16, 0, H); } else if (cut) { opening(true); if (w) bar(x - 16, y - T, x - T, y + T, 0, H); if (e) bar(x + T, y - T, x + 16, y + T, 0, H); }
     else { bar(x - T, y - T, x + T, y + T, 0, H); if (n) bar(x - T, y - 16, x + T, y - T, 0, H); if (s) bar(x - T, y + T, x + T, y + 16, 0, H); if (w) bar(x - 16, y - T, x - T, y + T, 0, H); if (e) bar(x + T, y - T, x + 16, y + T, 0, H); }

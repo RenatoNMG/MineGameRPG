@@ -66,7 +66,7 @@ export class Builder {
   }
   action(name, v) {
     if (name === "escape") { if (this.anchor || this.carry) { if (this.carry) this.drop(); this.anchor = null; } else this.close(); return true; }
-    if (name === "act" || name === "interact" || name === "tap") { if (name === "tap" || v === "mouse") this.play(0); const t = this.tool(); if (t) { this.last = `${this.c}:${this.r}`; this.apply(t); if (v === "mouse") this.dragging = true; } return true; }
+    if (name === "act" || name === "interact" || name === "tap") { if (name === "tap" || v) this.play(0); const t = this.tool(); if (t) { this.last = `${this.c}:${this.r}`; this.apply(t); if (v) this.dragging = true; } return true; }
     if (name === "remove") { this.apply({ t: "erase" }); return true; }
     if (name === "rotate") { this.flip = !this.flip; this.refresh(); return true; }
     if (name === "piece") { const list = this.options(); const i = list.indexOf(list.find((o) => o.id === this.tool()?.id)); this.choose(list[(i + v + list.length) % list.length]?.id); return true; }

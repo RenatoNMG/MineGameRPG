@@ -31,6 +31,11 @@ export class Terrain {
     const { cols } = this.world; const rock = (x, y) => x < 0 || y < 0 || x >= cols || this.kinds[y * cols + x] === 2; let n = 0; while (n < 11 && rock(c, r - 1 - n) && rock(c - 1, r - 1 - n)) n++;
     const d = Math.min(9, this.depth[r * (cols + 1) + c]); return Math.min(24 + d * 19 + hash2(c, r, 61) * (8 + d * 6), 7 + n * 23 + hash2(c, r, 64) * 5);
   }
+  /** Altura da serra em um ponto do mundo; zero onde se anda. */
+  at(x, z) {
+    const { cols, rows } = this.world; const c = Math.floor(x / TILE); const r = Math.floor(z / TILE); if (c < 0 || r < 0 || c >= cols || r >= rows || this.kinds[r * cols + c] !== 2) return 0;
+    const u = x / TILE - c; const v = z / TILE - r; return (this.high(c, r) * (1 - u) + this.high(c + 1, r) * u) * (1 - v) + (this.high(c, r + 1) * (1 - u) + this.high(c + 1, r + 1) * u) * v;
+  }
   /** Avisado dos tiles repintados: a malha só muda quando um rio ganha ponte ou uma passagem se abre. */
   touch(list) {
     let deep = false; const { cols } = this.world;

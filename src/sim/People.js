@@ -19,7 +19,7 @@ export function createPerson(s, o = {}) {
     id: s.nextId++, sex, name: names.length ? pickR(s, names) : pickR(s, NAMES[sex]), family: pickR(s, FAMILIES), age: 18 + s.rnd() * 20,
     trait: pickR(s, Object.keys(TRAITS)), dream: pickR(s, PROF_IDS), prof: "coletor", xp: {}, look: { hair: pickR(s, HAIR), skin: pickR(s, SKIN), cloth: Math.floor(s.rnd() * 60), long: sex === "f" ? s.rnd() < 0.8 : s.rnd() < 0.15 },
     money: 14, inv: {}, food: 85, rest: 90, health: 100, joy: 55, sick: 0, rep: 0, rel: {}, partner: null, parents: [], home: null, job: null, owed: 0, earned: 0, income: 0, wants: {}, mode: "", path: null, bornAt: s.t,
-    x: 0, y: 0, dir: "down", ...(o.you ? { bank: { deposit: 0, loan: 0 }, ledger: [], ledgerToday: {}, hyg: 80, fun: 70 } : {}), ...o
+    x: 0, y: 0, dir: o.you ? "up" : "down", ...(o.you ? { bank: { deposit: 0, loan: 0 }, ledger: [], ledgerToday: {}, hyg: 80, fun: 70 } : {}), ...o
   };
   if (!o.xp && p.age >= ADULT) p.xp[p.dream] = 12 + s.rnd() * 60;
   return p;

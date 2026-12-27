@@ -22,7 +22,7 @@ export const COMMANDS = {
   sell: (g, d) => g.act.sell(d.id, +d.n), buy: (g, d) => g.act.buy(d.id, +d.n),
   craft: (g, d) => g.act.craft(recipeById[d.id], +d.n),
   design: (g, d, ui) => { const x = b(g, d); if (g.s.bossId(x) !== g.s.youId) return "Este imóvel não é seu."; if (x.site) return "Espere a obra terminar."; if (!g.act.near(x)) return "Vá até o imóvel para construir."; ui.closePanels(); new Builder(g, x); },
-  "tool-tab": (g, d) => { g.builder?.setTab(d.id); }, "tool-pick": (g, d) => { g.builder?.choose(d.id); }, "tool-close": (g) => { g.builder?.close(); },
+  "tool-tab": (g, d) => { g.builder?.setTab(d.id); }, "tool-pick": (g, d) => { g.builder?.choose(d.id); }, "tool-turn": (g) => { g.builder?.action("rotate"); }, "tool-close": (g) => { g.builder?.close(); },
   furn: (g, d, ui) => {
     const o = g.s.world.st.furn.get(+d.o); if (!o) return "Este móvel não está mais aqui."; const lot = g.s.building(o.b);
     if (d.use === "keep") return HOME_USES.store(g, lot, d.id, 1e9); if (d.use === "take") return HOME_USES.store(g, lot, d.id, -1e9); if (d.use === "snack") return HOME_USES.snack(g, lot);

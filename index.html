@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#14120f">
   <meta name="description" content="Jogo de sobrevivência e construção em 3D: comece sozinho no mato, descubra, explore e erga uma indústria que funciona de verdade.">
   <title>As Minas de Eldor</title>
@@ -41,9 +43,11 @@
       <div id="tools" class="tools" hidden></div>
       <nav id="toolbar" class="toolbar" aria-label="Painéis"></nav>
       <button id="menu-btn" class="menu-btn">Menu</button>
-      <div class="touch" aria-hidden="true">
-        <div id="stick" class="stick"><i></i></div>
-        <div class="pad"><button data-act="eat">Comer</button><button data-act="act" class="big">Agir</button></div>
+      <button id="pace" class="pace" aria-label="Mudar a velocidade do tempo"><b></b><span></span></button>
+      <div class="touch">
+        <div id="stick" class="stick" aria-hidden="true"><b><i></i></b></div>
+        <div class="pad"><button data-act="run" id="run-btn" aria-pressed="false">Correr</button><button data-act="eat" class="eat">Comer</button><button data-act="escape" class="cancel">Cancelar</button><button data-act="act" id="act-btn" class="big">Agir</button></div>
+        <nav id="quick" class="quick" aria-label="Atalhos"></nav>
       </div>
     </div>
 

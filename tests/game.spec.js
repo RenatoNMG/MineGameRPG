@@ -62,6 +62,22 @@ test("o mundo em 3D desenha tudo, em toda estação e hora, sem erro", async ({ 
   await shot(page, "mundo-3d");
 });
 
+test("a câmera fica atrás de quem joga e os comandos seguem o olhar", async ({ page }) => {
+  await page.goto("/?3d"); await begin(page);
+  const r = await page.evaluate(() => {
+    const g = minegame; const { you } = g.s; const out = []; const walk = (yaw) => { Object.assign(you, g.s.world.freeSpot(65 * 32, 90 * 32)); g.camera.yaw = yaw; g.camera.still = 0; const a = [you.x, you.y]; g.one.input.stick.y = -1; for (let i = 0; i < 20; i++) g.frame(1 / 60); g.one.input.stick.y = 0; return [you.x - a[0], you.y - a[1]]; };
+    for (const yaw of [Math.PI, 0, Math.PI / 2, -Math.PI / 2, 1]) { const [x, y] = walk(yaw); const { eye } = g.renderer; const back = (eye[0] - you.x) * x + (eye[2] - you.y) * y; const n = Math.hypot(x, y); out.push(n > 10 && back < 0 && Math.abs(x / n - Math.sin(yaw)) < 0.15 && Math.abs(y / n - Math.cos(yaw)) < 0.15); }
+    return out;
+  });
+  expect(r).toEqual([true, true, true, true, true]);
+});
+
+test("no celular a tela tem controles próprios, em pé e deitado", async ({ browser }) => {
+  const page = await browser.newPage({ hasTouch: true, isMobile: true, viewport: { width: 375, height: 812 } }); await page.goto("/"); await begin(page);
+  for (const [width, height] of [[375, 812], [320, 568], [844, 390], [667, 375]]) { await page.setViewportSize({ width, height }); expect(await check(page, "phone"), `${width}×${height}`).toEqual([]); }
+  await page.close();
+});
+
 test("com ?2d o jogo continua no desenho plano", async ({ page }) => {
   await page.goto("/?2d"); await begin(page);
   expect(await page.evaluate(() => { for (let i = 0; i < 5; i++) minegame.frame(1 / 60); return !!minegame.renderer.is3d; })).toBe(false);

@@ -46,8 +46,8 @@ export function furnitureCard(g, o) {
 /** Barra do modo obra: abas, peças disponíveis, preço e atalhos do aparelho em uso. */
 export function toolsBar(g, q) {
   const s = g.s; const t = q.tool(); const pad = g.input.device === "pad"; const list = q.options();
-  const kb = pad ? [["LT RT", "abas"], ["LB RB", "peça"], ["A", "colocar"], ["X", "remover"], ["Y", "virar"], ["B", "sair"]] : [["clique ou E", "colocar"], ["botão direito ou X", "remover"], ["Q", "virar"], ["Tab", "peça"], [", .", "abas"], ["Esc", "sair"]];
-  return `<div class="tool-tabs">${q.tabs().map(([id, n]) => btn(n, "tool-tab", { id }, { cls: id === q.tab ? "on" : "" })).join("")}${btn("Concluir", "tool-close", {}, { cls: "primary" })}</div>
+  const kb = g.input.device === "touch" ? [] : pad ? [["LT RT", "abas"], ["LB RB", "peça"], ["A", "colocar"], ["X", "remover"], ["Y", "virar"], ["B", "sair"]] : [["clique ou E", "colocar"], ["botão direito ou X", "remover"], ["Q", "virar"], ["Tab", "peça"], [", .", "abas"], ["Esc", "sair"]];
+  return `<div class="tool-tabs">${q.tabs().map(([id, n]) => btn(n, "tool-tab", { id }, { cls: id === q.tab ? "on" : "" })).join("")}<span class="tool-end">${g.input.device === "touch" ? btn("Virar", "tool-turn", {}) : ""}${btn("Concluir", "tool-close", {}, { cls: "primary" })}</span></div>
     <div class="tool-list">${list.length ? list.map((o) => `<button data-do="tool-pick" data-id="${o.id}" class="${o.id === t?.id ? "on" : ""}" title="${o.name}">${o.type ? furnPic(o.type) : o.color ? `<i style="background:${o.color}"></i>` : o.t === "wall" || o.t === "floor" ? `<i style="background:${q.colorOf(o)}"></i>` : ""}<span>${o.name}</span></button>`).join("") : '<span class="hint">Ninguém aqui sabe fazer nada desta categoria ainda.</span>'}</div>
     <div class="tool-info">${t && Object.keys(t.goods).length ? `<b>${t.name}</b>${needs(t.goods, bagOf(g))}${q.lack(t) ? `<span class="warn">${q.lack(t)}</span>` : ""}` : `<b>${t?.name || ""}</b>`}<span class="keys">${kb.map(([k, n]) => `<kbd>${k}</kbd>${n}`).join(" ")}</span></div>`;
 }

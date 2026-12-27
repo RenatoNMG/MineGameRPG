@@ -46,10 +46,15 @@ export class Seat {
   sit(id) {
     this.pid = id; this.act = new FrontierActions(this);
     const you = this.you; Object.assign(you, this.s.world.freeSpot(you.x, you.y)); you.hw = 9; you.hh = 6;
+    this.camera.goal = null; this.camera.pitch = 0.3; this.camera.yaw = { down: 0, left: -Math.PI / 2, right: Math.PI / 2 }[you.dir] ?? Math.PI; // A câmera começa às costas.
     this.particles = []; this.floaters = []; this.buildType = null; this.busy = null; this.builder = null; this.ui.tools(null);
     this.view();
   }
-  view() { this.renderer.setWorld(this.s); const { w, h } = this.renderer.size; this.camera.w = w; this.camera.h = h; if (this.you) this.camera.follow(this.you, this.s.world, 9); }
+  view() { this.renderer.setWorld(this.s); const { w, h } = this.renderer.size; this.camera.w = w; this.camera.h = h; if (this.you) this.camera.follow(this.you, this.s.world, 9); this.renderer.cut?.(this); }
+  /** Câmera atrás do personagem. Para construir, e no desenho plano, vale a vista de cima. */
+  get chase() { return this.mode === "play" && !!this.renderer.is3d && this.camera.behind && !this.builder && !this.buildType; }
+  /** Direção que é "para a frente" nos comandos. */
+  get heading() { return this.chase ? this.camera.yaw : Math.PI; }
 
   /* ---------- Quadro ---------- */
   frame(dt) {
@@ -59,7 +64,8 @@ export class Seat {
     this.input.poll(this.game.pads, this.ui.blocking() ? this.ui.nav : null);
     if (this.mode === "play" && you && !this.game.paused() && !(this.ui.blocking() && !this.busy)) this.play(dt);
     for (const list of [this.particles, this.floaters]) for (let i = list.length - 1; i >= 0; i--) { const q = list[i]; q.life -= dt; q.x += (q.vx || 0) * dt; q.y += (q.vy || 0) * dt; if (q.g) q.vy += q.g * dt; if (q.life <= 0) list.splice(i, 1); }
-    if (you) this.camera.follow(this.builder?.target || you, s.world, dt, this.mode === "play" && !this.ui.blocking() ? this.input.look() : null);
+    this.input.orbit = this.chase; const look = this.mode === "play" && !this.ui.blocking() ? this.input.look() : null; const turn = look && this.chase; if (turn && (look.x || look.y)) this.camera.turn(look.x * 2.7 * dt, look.y * 1.6 * dt);
+    if (you) this.camera.follow(this.builder?.target || you, s.world, dt, turn ? null : look);
     this.renderer.draw(this);
     this.ui.update(dt);
   }
@@ -74,7 +80,7 @@ export class Seat {
     if (s.world.blocked(you.x, you.y, you.hw, you.hh)) Object.assign(you, s.world.freeSpot(you.x, you.y));
     if (this.builder) { this.builder.play(dt); return; }
     this.discover();
-    const a = this.input.axis();
+    const a = this.steer(this.input.axis());
     this.moving = !!(a.x || a.y);
     this.running = this.moving && this.input.running && you.rest > 5;
     if (this.moving && this.swingT < 0.2) {
@@ -83,12 +89,16 @@ export class Seat {
       s.world.move(you, a.x * v * dt, a.y * v * dt);
       if (this.running && !this.act.driving) you.rest = Math.max(0, you.rest - 0.28 * dt); // Correr cansa: uns 10 pontos a cada 36 segundos.
       you.dir = Math.abs(a.x) > Math.abs(a.y) ? (a.x < 0 ? "left" : "right") : a.y < 0 ? "up" : "down";
+      if (this.chase) this.camera.trail(Math.atan2(a.x, a.y), dt);
     }
     this.swingT = Math.max(0, this.swingT - dt);
     this.focus = this.act.focus();
     if (this.buildType) { this.aim(); if (this.buildType === "road" && this.input.held && this.ghost.ok && `${this.ghost.c}:${this.ghost.r}` !== this.paved) this.pave(); }
     else if (this.input.held && this.swingT <= 0 && this.focus?.node) this.gather(this.focus);
   }
+
+  /** Do comando para o mundo: frente é para onde a câmera olha. */
+  steer(a) { if (!a.x && !a.y) return a; const y = this.heading; const s = Math.sin(y); const c = Math.cos(y); return { x: -c * a.x - s * a.y, y: s * a.x - c * a.y }; }
 
   checkBody() {
     const { s, you } = this;
@@ -137,7 +147,7 @@ export class Seat {
 
   /* ---------- Intenções ---------- */
   action(name, value) {
-    const { game } = this;
+    const { game, you } = this;
     if (name === "mute") { this.toast(game.audio.toggle() ? "Som desligado." : "Som ligado."); return; }
     if (game.mode !== "play") return;
     if (this.builder && this.builder.action(name, value)) return;
@@ -148,11 +158,14 @@ export class Seat {
     if (this.ui.blocking() || this.busy) return;
     if (name === "speed") game.setSpeed(value);
     if (name === "faster") game.setSpeed(clamp(game.speedIndex + value, 0, 3));
+    if (name === "turn") { if (this.chase) this.camera.turn(value[0] * 0.0052, value[1] * 0.0042); return; }
+    if (name === "view") { this.flipView(); return; }
+    if (name === "run") { this.input.lockRun = !this.input.lockRun; this.ui.dirty = true; return; }
     if (name === "zoom") this.renderer.zoomBy(value);
     if (name === "zoom-cycle") this.renderer.zoomBy(this.renderer.userZoom >= 1.5 ? -0.75 : 0.25);
     if (name === "eat") this.say(this.act.askEat());
     if (name === "tap" && this.buildType) { this.aim(); return; }
-    if (name === "rotate") return;
+    if (name === "rotate") { if (this.chase) this.camera.goal = { down: 0, up: Math.PI, left: -Math.PI / 2, right: Math.PI / 2 }[you.dir]; return; }
     if (name === "act" || name === "interact") {
       if (this.buildType === "road") { this.aim(); this.pave(); return; } if (this.buildType) { this.aim(); const e = this.act.place(this.buildType, this.ghost.c, this.ghost.r); if (e) this.say(e); else this.setBuild(null); return; }
       const f = this.focus;
@@ -160,13 +173,14 @@ export class Seat {
       if (f.node) { if (this.swingT <= 0) this.gather(f); } else if (f.person) this.ui.person(f.person); else if (f.building) this.ui.building(f.building); else if (f.use) this.say(f.use());
     }
   }
+  flipView() { if (!this.renderer.is3d) { this.toast("A câmera de trás precisa do desenho em 3D."); return; } this.camera.flip(); this.toast(this.camera.behind ? "Câmera atrás de você." : "Câmera de cima."); }
   pave() { this.paved = `${this.ghost.c}:${this.ghost.r}`; const e = this.act.place("road", this.ghost.c, this.ghost.r); if (e) this.sayOnce(e); this.input.rumble(0.2, 50); }
   /** Abre a neblina e reconhece lugares conforme o jogador anda. */
   discover() {
     const q = scout(this.s, this.you); if (!q) return; if (q.place) { this.sfx("quest"); this.toast(`Você encontrou: ${q.place.name}.`); } else if (q.region) this.toast(q.region); this.ui.dirty = true;
   }
   gather(f) { if (f.locked) { this.sayOnce(f.label); return; } const e = this.act.swing(f.node); if (e) { this.input.held = false; this.say(e); } else this.input.rumble(0.2, 60); }
-  setBuild(type) { this.buildType = type; if (type) { this.ui.closePanels(); this.toast(`${defOf(type).name}: escolha o lugar e confirme com ${this.input.label("act")}${this.input.device === "keys" ? " ou clique" : ""}. ${this.input.label("back")} cancela.`); } this.ui.dirty = true; }
+  setBuild(type) { this.buildType = type; if (type && this.input.device === "touch") this.input.pointer.active = false; if (type) { this.ui.closePanels(); this.toast(this.input.device === "touch" ? `${defOf(type).name}: ande ou toque no lugar e depois em Colocar.` : `${defOf(type).name}: escolha o lugar e confirme com ${this.input.label("act")}${this.input.device === "keys" ? " ou clique" : ""}. ${this.input.label("back")} cancela.`); } this.ui.dirty = true; }
   aim() {
     const d = defOf(this.buildType); const { you } = this; const m = this.input.pointer;
     let c; let r;

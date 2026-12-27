@@ -54,3 +54,22 @@ export function industry(g) {
 
 /** Sem caixa e sem dono que cubra, a empresa quebra e a equipe vai embora. */
 export function broke(g) { const { s, act } = g; know(s); g.ui.resume(); s.you.money = 300; const b = put(s, "plotM", s.world.center, 14); b.use = true; s.startBiz(b, "furniture", s.you); if (!b.biz) return ["a loja não abriu"]; bankrupt(s, b); return b.biz || b.workers.length || act.firms().some((x) => x.biz) ? ["a loja continuou aberta"] : []; }
+
+/** Tela de celular: nada fora da tela, nada por cima de nada, e todo botão cabe no dedo. Lista vazia quando está tudo certo. */
+export function phone(g) {
+  const bad = []; const { ui, s } = g; ui.touch(true); const W = innerWidth; const H = innerHeight; const at = (e) => e.getBoundingClientRect(); const run = (n = 3) => { for (let i = 0; i < n; i++) g.frame(1 / 60); };
+  const shown = (q) => [...ui.root.querySelectorAll(q)].filter((e) => { const b = at(e); return b.width > 0 && b.height > 0 && getComputedStyle(e).visibility !== "hidden"; });
+  const look = (name, ids) => {
+    run(); const list = ids.flatMap((q) => shown(q).map((e) => [e.id || e.dataset.act || e.className || e.textContent, at(e), e]));
+    for (const q of ids) if (!shown(q).length) bad.push(`${name}: falta ${q}`);
+    for (const [id, b, e] of list) { if (b.left < -0.5 || b.top < -0.5 || b.right > W + 0.5 || b.bottom > H + 0.5) bad.push(`${name}: ${id} fora da tela`); if (e.tagName === "BUTTON" && (b.width < 40 || b.height < 40)) bad.push(`${name}: ${id} pequeno (${Math.round(b.width)}×${Math.round(b.height)})`); }
+    list.forEach(([a, p], i) => list.slice(i + 1).forEach(([b, q]) => { if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) bad.push(`${name}: ${a} sobre ${b}`); }));
+  };
+  const hud = [".self", ".minimap", "#pace", ".tracker", "#stick > b", "#quick", "#act-btn", "#run-btn"];
+  look("jogo", [...hud, ".pad .eat"]);
+  const o = s.world.objects.find((q) => q.type === "tree"); Object.assign(s.you, s.world.freeSpot(o.x, o.y + 22)); g.camera.follow(s.you, s.world, 9); look("perto de algo", [...hud, ".pad .eat", ...(shown("#prompt").length ? ["#prompt"] : [])]);
+  g.setBuild("campfire"); look("colocar", [...hud, ".pad .cancel"]); g.setBuild(null);
+  ui.shelf(true); run(); const box = at(ui.$("toolbar")); if (box.left < -1 || box.right > W + 1 || box.top < 0 || box.bottom > H + 1) bad.push("gaveta fora da tela"); for (const b of shown("#toolbar button")) if (at(b).height < 40 || at(b).width < 40) bad.push(`gaveta: ${b.textContent} pequeno`); ui.shelf(false);
+  for (const id of ["you", "bag", "craft", "build", "tech", "map"]) { ui.toggle(id); run(); if (!ui.tab) { bad.push(`${id} não abriu`); continue; } const b = at(ui.root.querySelector(".book")); if (b.left < -1 || b.top < -1 || b.right > W + 1 || b.bottom > H + 1) bad.push(`${id}: janela fora da tela`); const page = ui.root.querySelector(".page"); if (page.scrollWidth > page.clientWidth + 1) bad.push(`${id}: rola para o lado`); ui.closePanels(); }
+  return [...new Set(bad)];
+}

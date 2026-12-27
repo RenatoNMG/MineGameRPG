@@ -79,6 +79,21 @@ const FS_SHADOW = `#version 300 es
 precision highp float; precision highp int; flat in float vA;${DITHER}
 void main() { if (vA < bayer(gl_FragCoord.xy)) discard; }`;
 
+/* Céu: do horizonte (cor da neblina) ao alto, com sol ou lua, estrelas e nuvens em blocos. */
+const VS_SKY = `#version 300 es
+out vec2 vP; void main() { vP = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0); gl_Position = vec4(vP, 0.0, 1.0); }`;
+const FS_SKY = `#version 300 es
+precision highp float; in vec2 vP; uniform vec3 uR; uniform vec3 uU; uniform vec3 uF; uniform vec3 uTop; uniform vec3 uFog; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uMood; out vec4 color;
+float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float soft(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
+void main() {
+  vec3 d = normalize(uF + uR * vP.x + uU * vP.y); float y = max(d.y, 0.0); vec3 c = mix(uFog, uTop, pow(clamp(y * 1.7, 0.0, 1.0), 0.7)); float night = uMood.x;
+  if (night > 0.3 && d.y > 0.02) { vec2 g = vec2(atan(d.x, d.z) * 70.0, d.y * 90.0); vec2 q = floor(g); float s = h21(q); vec2 e = abs(fract(g) - 0.5); if (s > 0.972 && max(e.x, e.y) < 0.18) c += vec3(0.9, 0.93, 1.0) * (night - 0.3) * (0.4 + 0.6 * h21(q + 7.0)) * smoothstep(0.02, 0.2, d.y); }
+  float a = dot(d, uSunDir); vec3 disc = uMood.y > 0.5 ? vec3(0.93, 0.95, 1.0) : vec3(1.0, 0.93, 0.72); c += uSunCol * pow(max(a, 0.0), 24.0) * 0.32; c = mix(c, disc, smoothstep(0.9975, 0.998, a));
+  if (d.y > 0.03) { vec2 p = d.xz / (d.y + 0.12); p = floor((p * 2.2 + vec2(uMood.z * 0.012, 0.0)) * 7.0) / 7.0; float n = soft(p) * 0.65 + soft(p * 2.7 + 9.0) * 0.35; float k = smoothstep(0.56, 0.6, n) * smoothstep(0.03, 0.2, d.y) * 0.6; c = mix(c, mix(vec3(0.97, 0.98, 1.0), vec3(0.10, 0.13, 0.22), night) * (0.75 + 0.25 * uSunCol), k); }
+  color = vec4(c, 1.0);
+}`;
+
 function program(gl, vs, fs) {
   const p = gl.createProgram();
   for (const [t, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); }
@@ -117,7 +132,7 @@ export class Engine {
   }
   build() {
     const { gl } = this; this.batches = new Map(); this.solid = []; this.lights = []; this.ground = null;
-    this.main = program(gl, VS, FS); this.cast = program(gl, VS_SHADOW, FS_SHADOW);
+    this.main = program(gl, VS, FS); this.cast = program(gl, VS_SHADOW, FS_SHADOW); this.dome = program(gl, VS_SKY, FS_SKY);
     this.pat = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.pat); const size = 16;
     gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 5, gl.RGBA8, size, size, LAYERS.length);
     patternImages(size).forEach((img, i) => gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, img));
@@ -154,6 +169,10 @@ export class Engine {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo); gl.viewport(0, 0, this.shadowSize, this.shadowSize); gl.depthMask(true); gl.disable(gl.BLEND); gl.clear(gl.DEPTH_BUFFER_BIT);
     if (env.shade > 0.02) { gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.6, 3); gl.useProgram(this.cast.p); gl.uniformMatrix4fv(this.cast.u.uSun, false, env.sunVP); gl.uniform1f(this.cast.u.uTime, env.time); for (const [soft, b, whole] of list) if ((!soft || whole) && !b.flat) { gl.bindVertexArray(b.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, b.count, b.n); } gl.disable(gl.POLYGON_OFFSET_FILL); }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.canvas.width, this.canvas.height); gl.clearColor(...env.fog, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    if (env.dome) {
+      const { V, t, a, top, night, moon } = env.dome; const { p, u } = this.dome; gl.useProgram(p); gl.bindVertexArray(null); gl.disable(gl.DEPTH_TEST); gl.uniform3f(u.uR, V[0] * t * a, V[4] * t * a, V[8] * t * a); gl.uniform3f(u.uU, V[1] * t, V[5] * t, V[9] * t); gl.uniform3f(u.uF, -V[2], -V[6], -V[10]);
+      gl.uniform3fv(u.uTop, top); gl.uniform3fv(u.uFog, env.fog); gl.uniform3fv(u.uSunDir, env.sunDir); gl.uniform3fv(u.uSunCol, env.sunCol); gl.uniform3f(u.uMood, night, moon, env.time); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.enable(gl.DEPTH_TEST);
+    }
     const { p, u } = this.main; gl.useProgram(p);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.pat); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.ground); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.shadowTex);
     gl.uniform1i(u.uPat, 0); gl.uniform1i(u.uGround, 1); gl.uniform1i(u.uShadow, 2);
