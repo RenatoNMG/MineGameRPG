@@ -17,7 +17,7 @@ import { paintGround, paintTile, paintMinimap } from "./Ground.js";
 import { drawBuilding, buildingSprite, chimneys, lit } from "./Buildings.js";
 
 const ICON = { atendente: "jewel", cozinheiro: "meal", operario: "toolIron", gerente: "book", construtor: "toolStone", professor: "book", saude: "medicine", servidor: "book" };
-const TRADER = { hair: "#8a6a44", skin: "#c98f62", shirt: "#7a3f58", trim: "#e0be6c", pants: "#3a3020", boots: "#4a362a", hat: "#5a3a5e", beard: true };
+export const TRADER = { hair: "#8a6a44", skin: "#c98f62", shirt: "#7a3f58", trim: "#e0be6c", pants: "#3a3020", boots: "#4a362a", hat: "#5a3a5e", beard: true };
 /* RENDER — só lê o estado. Ordem: chão, objetos por profundidade, fumaça, luz, clima, textos. */
 const cart = () => cached("cart", () => sprite(26, 17, (p) => { p(2, 5, 15, 7, "#8d5f35"); p(2, 5, 15, 1, "#c79a5c"); p.oval(9, 4, 7, 4, "#e6dcc0"); p.oval(5, 13, 3, 3, "#5f3d22"); p.oval(14, 13, 3, 3, "#5f3d22"); p(17, 9, 3, 1, "#5f3d22"); p(19, 6, 6, 5, "#7a5a42"); p(23, 3, 3, 4, "#7a5a42"); p(19, 11, 1, 4, "#4a362a"); p(23, 11, 1, 4, "#4a362a"); }));
 
@@ -52,6 +52,10 @@ export class Renderer {
     this.light.width = Math.ceil(this.canvas.width / 2);
     this.light.height = Math.ceil(this.canvas.height / 2);
   }
+  /** Tamanho da vista, ponto do chão sob o cursor e ponto do mundo na tela: o mesmo contrato da cena 3D. */
+  get size() { return { w: this.canvas.width, h: this.canvas.height }; }
+  pick(mx, my, cam) { return { x: mx / this.zoom + cam.x, y: my / this.zoom + cam.y }; }
+  tag(f, cam) { return { x: (f.x - cam.x) * this.zoom, y: (f.y - cam.y) * this.zoom }; }
   zoomBy(k) { this.userZoom = clamp(Math.round((this.userZoom + k) * 4) / 4, 0.5, 2); this.resize(); }
 
   setWorld(s) { this.season = s.season; this.modern = s.world.modern = s.modern; this.ground = paintGround(s.world, s.season); this.refreshMinimap(s); }

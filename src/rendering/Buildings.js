@@ -4,7 +4,7 @@ import { itemIcon } from "./ItemIcons.js";
 import { BUILDINGS } from "../data/buildings.js";
 
 /* CONSTRUÇÕES — montadas por peças (parede, telhado, janela, chaminé, placa). Um tipo novo só precisa de uma linha em LOOK. */
-const LOOK = {
+export const LOOK = {
   shelter: { shape: "tent" }, waterwheel: { shape: "wheel" }, windmill: { shape: "sails" }, turbine: { wall: "concrete", shape: "block", tall: 40, windows: 1, wheel: 1 },
   steamhouse: { wall: "brick", shape: "saw", roof: "#4a4650", tall: 52, windows: 1, chimney: 2, forge: 1 }, dynamo: { wall: "brick", shape: "saw", roof: "#4d5058", tall: 60, windows: 1, chimney: 4 },
   house: { wall: "mud", roof: "#b08a45", tall: 42, windows: 1 },
@@ -25,7 +25,7 @@ const LOOK = {
   clinic: { wall: "white", roof: "#7a4048", tall: 44, windows: 1, sign: "medicine" },
   power: { wall: "brick", shape: "saw", roof: "#4d5058", tall: 56, windows: 1, chimney: 4 }
 };
-const WALLS = { mud: ["#b9a07a", "#8a7353"], timber: ["#8a6644", "#5f422c"], stone: ["#8d918a", "#666b63"], brick: ["#9c5140", "#743628"], concrete: ["#a9aca8", "#80847f"], glass: ["#b8c4c8", "#8496a0"], white: ["#d9d2c0", "#aaa28d"] };
+export const WALLS = { mud: ["#b9a07a", "#8a7353"], timber: ["#8a6644", "#5f422c"], stone: ["#8d918a", "#666b63"], brick: ["#9c5140", "#743628"], concrete: ["#a9aca8", "#80847f"], glass: ["#b8c4c8", "#8496a0"], white: ["#d9d2c0", "#aaa28d"] };
 
 function wall(p, kind, x, y, w, h) {
   const [a, b] = WALLS[kind];

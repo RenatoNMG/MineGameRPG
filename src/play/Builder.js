@@ -50,8 +50,7 @@ export class Builder {
   play(dt) {
     const { seat, b } = this; const z = sizeOf(b); const m = seat.input.pointer; const a = seat.input.axis();
     if (m.active && seat.input.device !== "pad") {
-      const zoom = seat.renderer.zoom;
-      this.c = Math.floor((m.x / zoom + seat.camera.x) / TILE); this.r = Math.floor((m.y / zoom + seat.camera.y) / TILE);
+      const q = seat.renderer.pick(m.x, m.y, seat.camera); this.c = Math.floor(q.x / TILE); this.r = Math.floor(q.y / TILE);
       if (a.x || a.y) { this.fx = clamp(this.fx + a.x * dt * 12, b.c, b.c + z.w); this.fy = clamp(this.fy + a.y * dt * 12, b.r, b.r + z.h); }
     } else {
       if (a.x || a.y) { this.fx = clamp(this.fx + a.x * dt * 8.5, b.c, b.c + z.w - 0.01); this.fy = clamp(this.fy + a.y * dt * 8.5, b.r, b.r + z.h - 0.01); this.c = Math.floor(this.fx); this.r = Math.floor(this.fy); }

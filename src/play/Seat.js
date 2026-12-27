@@ -3,7 +3,7 @@ import { Input } from "../core/Input.js";
 import { T } from "../world/tiles.js";
 import { body, remove, ADULT } from "../sim/People.js";
 import { Camera } from "../rendering/Camera.js";
-import { Renderer } from "../rendering/Renderer.js";
+import { makeRenderer } from "../render3d/make.js";
 import { FrontierActions, defOf } from "./FrontierActions.js";
 import { scout } from "../frontier/explore.js";
 import { put } from "../sim/bag.js";
@@ -26,7 +26,7 @@ export class Seat {
     this.busy = null; this.clock = 0;
     this.camera = new Camera();
     const canvas = root.querySelector("canvas.world");
-    this.renderer = new Renderer(canvas, root);
+    this.renderer = makeRenderer(canvas, root);
     this.input = new Input(canvas, (a, v) => this.as(() => this.action(a, v)), { keys, pad });
     this.act = new FrontierActions(this);
     this.ui = new UI(this);
@@ -49,7 +49,7 @@ export class Seat {
     this.particles = []; this.floaters = []; this.buildType = null; this.busy = null; this.builder = null; this.ui.tools(null);
     this.view();
   }
-  view() { this.renderer.setWorld(this.s); this.camera.w = this.renderer.canvas.width; this.camera.h = this.renderer.canvas.height; if (this.you) this.camera.follow(this.you, this.s.world, 9); }
+  view() { this.renderer.setWorld(this.s); const { w, h } = this.renderer.size; this.camera.w = w; this.camera.h = h; if (this.you) this.camera.follow(this.you, this.s.world, 9); }
 
   /* ---------- Quadro ---------- */
   frame(dt) {
@@ -170,7 +170,7 @@ export class Seat {
   aim() {
     const d = defOf(this.buildType); const { you } = this; const m = this.input.pointer;
     let c; let r;
-    if (m.active) { const z = this.renderer.zoom; c = Math.floor((m.x / z + this.camera.x) / TILE - d.w / 2 + 0.5); r = Math.floor((m.y / z + this.camera.y) / TILE - d.h / 2 + 0.5); } else { const f = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[you.dir]; c = Math.floor(you.x / TILE + f[0] * (d.w / 2 + 1) - d.w / 2 + 0.5); r = Math.floor(you.y / TILE + f[1] * (d.h / 2 + 1.5) - d.h / 2 + 0.5); }
+    if (m.active) { const q = this.renderer.pick(m.x, m.y, this.camera); c = Math.floor(q.x / TILE - d.w / 2 + 0.5); r = Math.floor(q.y / TILE - d.h / 2 + 0.5); } else { const f = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[you.dir]; c = Math.floor(you.x / TILE + f[0] * (d.w / 2 + 1) - d.w / 2 + 0.5); r = Math.floor(you.y / TILE + f[1] * (d.h / 2 + 1.5) - d.h / 2 + 0.5); }
     this.ghost = { c, r, ok: this.act.canPlace(this.buildType, c, r) };
   }
 

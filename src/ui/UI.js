@@ -165,8 +165,8 @@ export class UI {
     if (el.hidden !== !f) el.hidden = !f;
     if (!f) return;
     if (this.last.prompt !== f.label) { this.last.prompt = f.label; el.lastElementChild.textContent = f.label; el.classList.toggle("locked", !!f.locked); }
-    const z = g.renderer.zoom;
-    el.style.transform = `translate(-50%,-100%) translate(${Math.round(clamp((f.x - g.camera.x) * z, 110, this.root.clientWidth - 110))}px,${Math.round(clamp((f.y - g.camera.y) * z, 90, this.root.clientHeight - 90))}px)`;
+    const at = g.renderer.tag(f, g.camera);
+    el.style.transform = `translate(-50%,-100%) translate(${Math.round(clamp(at.x, 110, this.root.clientWidth - 110))}px,${Math.round(clamp(at.y, 90, this.root.clientHeight - 90))}px)`;
   }
 
   drawMap(ctx, w, h, span) {

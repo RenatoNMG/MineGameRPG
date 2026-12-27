@@ -1,6 +1,6 @@
 # As Minas de Eldor
 
-Sobrevivência, descobertas e indústria em pixel art, sem combate. Há um só começo: você acorda sozinho num mundo selvagem, sem dinheiro, casa ou ferramentas. O resto, do primeiro fogo à fábrica automática e ao povoado em volta dela, é descoberto e construído durante o jogo.
+Sobrevivência, descobertas e indústria em um mundo 3D, sem combate. Há um só começo: você acorda sozinho num mundo selvagem, sem dinheiro, casa ou ferramentas. O resto, do primeiro fogo à fábrica automática e ao povoado em volta dela, é descoberto e construído durante o jogo.
 
 HTML, CSS e JavaScript puros: sem etapa de build e sem dependências para jogar.
 
@@ -58,10 +58,11 @@ No celular há direcional e botões na tela.
 | `src/world` | Terreno, recursos, colisão e caminhos |
 | `src/play` | O que cada jogador pode fazer (`Actions`, `CityActions`, `FrontierActions`), assento de cada jogador (`Seat`) e modo de construção (`Builder`) |
 | `src/rendering` | Desenho do mundo, das pessoas, dos prédios e dos ícones |
+| `src/render3d` | A cena em 3D: motor WebGL2 próprio, terreno, natureza, pessoas, prédios e móveis. Usa os mesmos dados e desenhos de `src/rendering`, que segue valendo sem placa de vídeo ou com `?2d` no endereço (`?3d` força o 3D) |
 | `src/ui` | Moldura da interface, painéis (`panels/`), gráficos e comandos |
 | `src/core` | Entrada, som, salvamento e utilidades |
 
-Para expandir, comece por `src/data`: um item, receita ou descoberta novo passa a valer para moradores, mercado e painéis. Item novo também precisa de um ícone em `src/rendering/ItemIcons.js`, e construção nova, de uma aparência em `src/rendering/Buildings.js`.
+Para expandir, comece por `src/data`: um item, receita ou descoberta novo passa a valer para moradores, mercado e painéis. Item novo também precisa de um ícone em `src/rendering/ItemIcons.js`, e construção nova, de uma aparência em `src/rendering/Buildings.js` e um modelo em `src/render3d/buildings.js`. Móvel sem modelo próprio ganha volume a partir do desenho plano.
 
 ## Testes
 

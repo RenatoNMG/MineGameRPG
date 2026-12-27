@@ -28,8 +28,7 @@ test("há um só começo, e nele não se tem nada", async ({ page }) => {
   await page.getByRole("button", { name: "Continuar" }).click();
   const s = await page.evaluate(() => ({ money: minegame.s.you.money, inv: Object.keys(minegame.s.you.inv).length, techs: minegame.s.techs.size, people: minegame.s.people.length, buildings: minegame.s.buildings.length, y: minegame.s.you.y }));
   expect({ ...s, y: 0 }).toEqual({ money: 0, inv: 0, techs: 0, people: 1, buildings: 0, y: 0 });
-  await page.keyboard.down("s"); await page.waitForTimeout(600); await page.keyboard.up("s");
-  expect(await page.evaluate(() => minegame.s.you.y)).toBeGreaterThan(s.y + 20);
+  await page.keyboard.down("s"); await page.waitForFunction((y) => minegame.s.you.y > y + 20, s.y); await page.keyboard.up("s");
   await shot(page, "inicio");
 });
 
@@ -54,6 +53,18 @@ test("indústria: saber vem antes do dinheiro, e máquinas, esteiras e equipe tr
   expect(await check(page, "industry")).toEqual([]);
   expect(await check(page, "audit")).toEqual([]);
   await shot(page, "industria");
+});
+
+test("o mundo em 3D desenha tudo, em toda estação e hora, sem erro", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto("/?3d"); await begin(page);
+  expect(await page.evaluate(async () => (await import("/tests/gallery.js")).scene(minegame))).toEqual([]);
+  await shot(page, "mundo-3d");
+});
+
+test("com ?2d o jogo continua no desenho plano", async ({ page }) => {
+  await page.goto("/?2d"); await begin(page);
+  expect(await page.evaluate(() => { for (let i = 0; i < 5; i++) minegame.frame(1 / 60); return !!minegame.renderer.is3d; })).toBe(false);
 });
 
 test("empresa sem caixa vai à falência", async ({ page }) => { await begin(page); expect(await check(page, "broke")).toEqual([]); });
