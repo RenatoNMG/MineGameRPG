@@ -96,6 +96,30 @@ test("o povoado cresce e se alimenta sozinho", async ({ page }) => {
   expect(s.wage).toBeLessThan(4);
 });
 
+test("os outros povos sobrevivem, descobrem e chegam à sociedade moderna", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto("/tests/sim.html");
+  const r = await page.evaluate(async () => { const { peoples } = await import("/tests/folk.js"); const { out } = await peoples(160, 80); return out; });
+  const [[, , half], [, total, last]] = r;
+  expect(Object.keys(last).length).toBeGreaterThanOrEqual(4);
+  expect(total).toBeGreaterThan(60);
+  for (const c of Object.values(last)) { expect(c.pop).toBeGreaterThan(3); expect(c.hp).toBeGreaterThan(30); expect(c.stage).toBeGreaterThanOrEqual(3); }
+  expect(Math.max(...Object.values(last).map((c) => c.stage))).toBe(5);
+  expect(Math.max(...Object.values(half).map((c) => c.stage)), "não pode ser rápido demais").toBeLessThan(5);
+});
+
+test("o mundo tem biomas, e um jogo antigo continua valendo", async ({ page }) => {
+  await begin(page);
+  const r = await page.evaluate(async () => {
+    const { biomeOf } = await import("/src/world/lands.js"); const { World } = await import("/src/world/World.js"); const { generateWilds } = await import("/src/world/wilds.js"); const { Frontier } = await import("/src/frontier/Frontier.js");
+    const { s } = minegame; const w = s.world; const lands = new Set(); for (let r = 0; r < w.rows; r += 4) for (let c = 0; c < w.cols; c += 4) lands.add(biomeOf(c, r));
+    const d = JSON.parse(JSON.stringify(s.serialize())); for (const k of ["clans", "outposts", "folk", "pet", "falls", "taught", "goal", "feats", "nextFall", "nextEvent", "event"]) delete d[k]; delete d.world.cols; d.world.changed = { [80 * 176 + 60]: 3 }; d.seen = "1" + "0".repeat(Math.ceil(176 / 6) * 22 - 1);
+    const old = Frontier.restore(new World(generateWilds()), d, () => {}); for (let i = 0; i < 48; i++) old.advance(0.5);
+    return { lands: lands.size, tile: old.world.tile(60, 80), clans: old.clans.length, folk: old.folk.length > 10, pet: !!old.pet };
+  });
+  expect(r.lands).toBeGreaterThanOrEqual(8); expect({ ...r, lands: 0 }).toEqual({ lands: 0, tile: 3, clans: 4, folk: true, pet: true });
+});
+
 test("salva e retoma exatamente de onde parou", async ({ page }) => {
   await begin(page);
   const read = () => page.evaluate(() => { const { s } = minegame; return { pop: s.people.length, inv: s.you.inv, techs: [...s.techs], buildings: s.buildings.length, furn: s.world.st.furn.size, links: s.links.length, team: s.people.filter((p) => p.boss != null).map((p) => p.task?.kind), day: s.day }; });

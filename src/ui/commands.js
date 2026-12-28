@@ -1,5 +1,6 @@
 import { take } from "../sim/bag.js";
 import { recipeById } from "../data/recipes.js";
+import { FOLK } from "../play/folkActions.js";
 import { Builder } from "../play/Builder.js";
 import { HOME_USES } from "../play/furnishing.js";
 
@@ -8,6 +9,7 @@ const b = (g, d) => g.s.building(+d.b);
 const who = (g, d) => g.s.person(+d.p);
 const piece = (g, d) => g.s.world.st.furn.get(+d.o);
 export const COMMANDS = {
+  folk: (g, d) => FOLK[d.f](g, d), clan: (g, d, ui) => { ui.closePanels(); ui.clan(g.s.clans.find((c) => c.id === d.id)); },
   open: (g, d, ui) => { ui.closePanels(); ui.open(d.id); },
   pick: (g, d, ui) => { ui.item = d.id; }, ware: (g, d, ui) => { ui.ware = ui.ware === d.id ? null : d.id; }, cat: (g, d, ui) => { ui.cat = d.id; }, sort: (g, d, ui) => { ui.sort = d.id; }, table: (g, d, ui) => { ui.table = d.v === "1"; },
   eat: (g) => g.act.askEat(), use: (g, d) => g.act.useItem(d.id), drop: (g, d) => { take(g.s.you.inv, d.id, 1); },

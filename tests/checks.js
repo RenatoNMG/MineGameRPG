@@ -30,6 +30,7 @@ export function audit(g) {
   const seen = new Set(); const once = (k) => !seen.has(k) && seen.add(k); const own = (b) => (b.owner === you.id ? "meu" : b.owner === "town" ? "de todos" : "de outro");
   for (const b of s.buildings) { const k = [b.type, own(b), b.biz?.kind, b.site?.what, !!b.area, !!b.need].join(); if (once(k)) run(k, () => { Object.assign(you, { x: (b.c + 1) * T, y: (b.r + (b.h || 3) + 0.5) * T }); ui.building(b); look(`lugar ${k}`, "dialog"); }); for (const o of b.furn || []) if (once(o.type + own(b))) run(o.type, () => { Object.assign(you, { x: (o.c + 0.5) * T, y: (o.r + 1.6) * T }); ui.furniture(o); look(`móvel ${o.type}`, "dialog"); }); }
   for (const p of s.people) if (!p.you) run(p.name, () => { ui.person(p); look(`pessoa ${p.name}`, "dialog"); }); for (const p of PLACES) run(p.id, () => { Object.assign(you, { x: (p.c + 0.5) * T, y: (p.r + 1.7) * T }); ui.site(p.id); look(`lugar antigo ${p.id}`, "dialog"); });
+  for (const p of [...(s.folk || [])].filter((q, i) => i % 3 === 0 || q.guide)) run(p.name, () => { Object.assign(you, { x: p.x + 20, y: p.y }); ui.person(p); look(`de fora ${p.name}`, "dialog"); }); for (const c of s.clans || []) run(c.id, () => { ui.clan(c); look(`povo ${c.id}`, "dialog"); });
   Object.assign(you, at); ui.closePanels(); return [...new Set(bad)].slice(0, 15);
 }
 

@@ -1,6 +1,7 @@
 /*
  * LUGARES A EXPLORAR — somente dados. Cada lugar tem camadas: só se chega à seguinte depois da anterior.
  * need: tool (força mínima da ferramenta), tech (conhecimento), items (materiais gastos), light (1: tocha ou lampião; 2: só lampião).
+ * need.finds: achados que é preciso ter em mãos. far: fica nas terras novas (world/lands.js).
  * h: horas. risk: chance de se machucar. items: o que se leva. finds: achados (FINDS). clue: lugares que passam a constar no mapa.
  */
 const p = (id, name, c, r, look, desc, stages) => ({ id, name, c, r, look, desc, stages });
@@ -70,6 +71,36 @@ export const PLACES = [
     s("Cortar a porta", 8, "Um motor pequeno, leve, que queima combustível dentro de si mesmo.", { need: { tool: 2.5, light: 2 }, risk: 0.2, items: { steel: 8, machine: 4 }, finds: ["engineplan"] }),
     s("Dar energia ao painel", 8, "Um braço de metal levanta, para, e repete o mesmo gesto. Ninguém o comanda: há uma ordem gravada nele.", { need: { tech: "electronics", items: { electronics: 3, wire: 8 } }, risk: 0.15, items: { chip: 3 }, finds: ["roboplan"] })])
 ];
+const far = (...q) => ({ ...p(...q), far: true });
+
+/* Terras além do vale. As cinco relíquias abrem o santuário dos Campos Dourados. */
+PLACES.push(
+  far("frozencamp", "Expedição congelada", 194, 41, "camp", "Barracas duras de gelo. Quem dormiu aqui não levou nada consigo.", [
+    s("Quebrar o gelo das barracas", 1.2, "O diário para no meio de uma frase: “O templo está ao norte, e dentro dele o frio”.", { need: { tool: 1.25 }, risk: 0.08, items: { clothes: 1, jerky: 4, torch: 2 }, clue: ["icetemple"] })]),
+  far("icetemple", "Templo de Gelo", 219, 14, "ice", "Colunas de gelo azul. O ar lá dentro não se mexe.", [
+    s("Atravessar o salão azul", 2.5, "No centro, presa no gelo, uma estrela de cristal que não derrete na mão.", { need: { light: 1, tool: 1.6 }, risk: 0.2, items: { crystal: 3 }, finds: ["relicIce"], clue: ["shrine"] })]),
+  far("baobab", "Avó Baobá", 214, 76, "hollow", "Cem pessoas de mãos dadas não a abraçam. Há uma porta entre as raízes.", [
+    s("Entrar pelas raízes", 1.2, "Potes de sementes, um banco gasto e o desenho de um sol sobre uma pirâmide.", { items: { fiber: 8, honey: 3, grain: 6 }, clue: ["pyramid", "oasis"] })]),
+  far("oasis", "Oásis das Vozes", 206, 121, "stones", "Água limpa no meio da areia. À noite, o vento nas pedras parece conversa.", [
+    s("Ler as pedras da margem", 1, "Cada caravana deixou um risco. O último aponta para leste, onde as pedras viram degraus.", { items: { salt: 4, coconut: 4 }, clue: ["pyramid", "volcano"] })]),
+  far("pyramid", "Pirâmide do Sol", 233, 130, "pyramid", "Degraus que só fazem sombra ao meio-dia.", [
+    s("Achar a entrada", 2, "Um corredor inclinado, pintado de ocre. As figuras carregam alguma coisa redonda.", { need: { light: 1, items: { rope: 3 } }, risk: 0.16, items: { copperBar: 3, pottery: 2 } }),
+    s("Abrir a câmara do sol", 3, "O disco está onde o primeiro raio da manhã o toca. É mais leve do que deveria.", { need: { light: 1, tool: 1.6 }, risk: 0.24, items: { jewel: 2 }, coins: 30, finds: ["relicSun"], clue: ["shrine"] })]),
+  far("jungletemple", "Templo da Selva", 40, 156, "jungle", "As raízes seguram as pedras, ou as pedras seguram as raízes.", [
+    s("Abrir caminho nas raízes", 2, "Um rosto de pedra com a boca aberta. Lá dentro, a escada desce.", { need: { tool: 1.25 }, risk: 0.14, items: { hardwood: 3, herb: 6 } }),
+    s("Descer pela boca de pedra", 2.5, "Uma máscara verde, polida por mil mãos. Os olhos acompanham a tocha.", { need: { light: 1, items: { rope: 4 } }, risk: 0.22, items: { crystal: 2, latex: 4 }, finds: ["relicJungle"], clue: ["shrine", "wreck"] })]),
+  far("wreck", "Naufrágio", 112, 175, "boat", "Um navio grande demais para este rio. Veio do mar.", [
+    s("Vasculhar o convés", 1.2, "Cordas, vela e um mapa manchado: há uma luz numa ilha, a oeste.", { items: { rope: 5, cloth: 3, shell: 4 }, clue: ["lighthouse"] }),
+    s("Mergulhar no porão", 2.5, "Barris fechados e um cofre que já não fecha.", { need: { items: { rope: 5 }, tool: 1.25 }, risk: 0.2, items: { ironBar: 3, glass: 3 }, coins: 24 })]),
+  far("lighthouse", "Farol apagado", 64, 187, "tower", "Uma ilha, uma torre e nenhuma luz.", [
+    s("Subir até a lâmpada", 2, "No lugar da chama há uma pérola do tamanho de um punho. Ela ainda guarda um pouco de claridade.", { need: { items: { rope: 3 } }, risk: 0.12, items: { glass: 4 }, finds: ["relicSea"], reveal: 40, clue: ["shrine", "jungletemple"] })]),
+  far("volcano", "Altar de Fogo", 231, 169, "stones", "O chão é morno. As pedras em círculo estão pretas de fuligem.", [
+    s("Mexer nas cinzas", 1.5, "Lascas pretas, finas como folha. Alguém fazia facas aqui.", { risk: 0.15, items: { obsidian: 6 } }),
+    s("Tirar a brasa do altar", 3, "Uma brasa que não queima e não apaga. Pulsa devagar, como quem dorme.", { need: { tool: 1.6, items: { hide: 3 } }, risk: 0.28, items: { obsidian: 4, crystal: 2 }, finds: ["relicFire"], clue: ["shrine"] })]),
+  far("shrine", "Santuário das Cinco Luzes", 138, 152, "shrine", "Cinco nichos vazios em volta de uma porta sem fechadura.", [
+    s("Estudar os nichos", 1, "Gelo, sol, selva, mar e fogo. Cada nicho espera uma coisa que está longe daqui.", { items: { crystal: 1 }, clue: ["icetemple", "pyramid", "jungletemple", "lighthouse", "volcano"] }),
+    s("Devolver as cinco luzes", 4, "A porta se abre sem barulho. Lá dentro, tudo o que um povo inteiro quis deixar para quem viesse depois.", { need: { finds: ["relicIce", "relicSun", "relicJungle", "relicSea", "relicFire"] }, items: { crystal: 14, steel: 10, jewel: 4, chip: 2, book: 3 }, coins: 400, finds: ["fivelights"], reveal: 400 })])
+);
 export const placeById = Object.fromEntries(PLACES.map((x) => [x.id, x]));
 
 /** Achados: o que fica anotado no diário. Alguns são o único caminho para uma descoberta. */
@@ -77,6 +108,7 @@ export const FINDS = {
   knots: "Cordão dos sete nós", trapnotes: "Laços do caçador", smokenotes: "Defumador do porão", smeltsign: "Pedra do forno", oresign: "Veios verdes", winchplan: "Guincho da mina", steelnotes: "Diário do capataz", ledger: "Livro de contas da mina",
   gearsplan: "Rodas dentadas do moinho", wheelplan: "Medidas da roda d’água", grainseed: "Sementes douradas", ploughplan: "Lâmina de arar", netnotes: "Agulha de rede", herbal: "Potes do eremita", latexnotes: "Leite das árvores", bronzerecipe: "Bigorna gravada",
   lawcode: "Regras da aldeia", circuitplan: "Placas de cristal", glassnotes: "Contas do vidreiro", cementnotes: "Caderno de misturas", papernotes: "Folhas de fibra", printplan: "Letras de metal", latheplan: "Torno enferrujado", boilerplan: "Caldeira e pistão", lineplan: "Fila de montagem",
+  relicIce: "Estrela de Gelo", relicSun: "Disco do Sol", relicJungle: "Máscara da Selva", relicSea: "Pérola do Farol", relicFire: "Brasa Eterna", fivelights: "Legado das Cinco Luzes",
   dynamoplan: "Anel de fios", motorplan: "Máquina ao contrário", saltnotes: "Carne no sal", woodnotes: "Anéis do bosque", radioplan: "Tabela de sinais", engineplan: "Motor do depósito", roboplan: "Braço de metal"
 };
 export const whereFound = Object.fromEntries(PLACES.flatMap((x) => x.stages.flatMap((q, i) => q.finds.map((f) => [f, [x.id, i]]))));

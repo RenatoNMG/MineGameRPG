@@ -19,6 +19,7 @@ const d = (id, branch, name, desc, req, how, cost, h, at, gives = {}, x = {}) =>
 export const DISCOVERIES = [
   /* Sobrevivência */
   d("knapping", "survive", "Pedra lascada", "Bater uma pedra na outra até sobrar um gume.", [], { "made:stone": 3, "made:wood": 2 }, { stone: 2 }, 0.5, "hand", { r: ["toolStone"] }, { sure: 1 }),
+  d("volcanic", "survive", "Lâmina de vulcão", "Um vidro preto que lasca mais fino que qualquer pedra.", ["knapping", "cordage"], { "made:obsidian": 3 }, { obsidian: 1, wood: 1 }, 0.8, "hand", { r: ["toolObsidian"] }),
   d("fire", "survive", "Fazer fogo", "Girar um galho seco sobre fibra até a fumaça virar brasa.", [], { "made:wood": 4, "made:fiber": 2 }, { wood: 2, fiber: 1 }, 1, "hand", { b: ["campfire"], r: ["roastMeat", "roastFish"] }, { sure: 1 }),
   d("shelter", "survive", "Abrigo de galhos", "Galhos inclinados e fibra por cima seguram o vento.", [], { "made:wood": 8, "made:fiber": 6 }, { wood: 2, fiber: 2 }, 0.6, "hand", { b: ["shelter"] }, { sure: 1, prof: "construtor" }),
   d("cordage", "survive", "Trançar corda", "Três fibras torcidas valem mais que trinta soltas.", [], { "made:fiber": 12 }, { fiber: 4 }, 0.8, "hand", { r: ["rope"], f: ["mat"] }, { tip: "knots" }),
@@ -78,6 +79,7 @@ export const DISCOVERIES = [
   d("mechanized", "grow", "Campo mecanizado", "Uma máquina puxa o arado que dez bois não puxam.", ["rotation", "combustion"], { "made:engine": 1, "level:agricultor": 4 }, { engine: 1, steel: 4 }, 6, "m:press", { x: "Roças e fazendas rendem 70% mais." }, { prof: "agricultor", field: 1.7 }),
 
   /* Metais */
+  d("skymetal", "metal", "Ferro do céu", "Este metal não precisa de forno: já caiu pronto. Basta calor e paciência.", ["knapping", "fire"], { "made:skyiron": 3 }, { wood: 4 }, 1.4, "fire", { r: ["toolSky"] }, { prof: "ferreiro", sure: 1 }),
   d("mining", "metal", "Prospecção", "Pedra que mancha a mão de verde pesa diferente.", ["knapping", "torch"], { "made:stone": 50, "find:oresign": 1 }, { stone: 6 }, 1.6, "hand", { x: "Permite tirar cobre, estanho, carvão e cristal da serra. O ferro pede ferramenta de cobre." }, { prof: "minerador", sure: 1 }),
   d("copperwork", "metal", "Fundir cobre", "Pedra verde, carvão e um sopro forte: o metal escorre.", ["mining", "charcoal", "ceramics", "tanning"], { "made:copper": 8, "made:charcoal": 6 }, { copper: 4, charcoal: 4 }, 3, "m:kiln", { f: ["forge0"], r: ["copperBar", "toolCopper", "sickle"] }, { prof: "ferreiro", tip: "smeltsign" }),
   d("galleries", "metal", "Galerias", "Escorar o teto para seguir o veio serra adentro.", ["mining", "storage"], { "made:copper": 25, "level:minerador": 2 }, { plank: 10, rope: 3 }, 3, "hand", { b: ["mine"], r: ["digStone", "digClay", "digCopper", "digCoal"] }, { prof: "minerador" }),
@@ -118,6 +120,7 @@ export const DISCOVERIES = [
   d("autos", "industry", "Automóvel", "Quatro rodas, um motor e uma estrada à espera.", ["combustion", "assembly", "electronics", "roads"], { "made:engine": 2, "made:rubber": 40 }, { engine: 1, steel: 10, rubber: 6 }, 14, "m:press", { r: ["car"] }, { prof: "ferreiro" }),
 
   /* Comunidade */
+  d("ornaments", "people", "Enfeites", "Uma concha furada num fio diz a um estranho que você veio em paz.", ["cordage"], { "made:shell": 5 }, { shell: 2, fiber: 2 }, 0.8, "hand", { r: ["necklace"] }),
   d("barter", "people", "Posto de troca", "Quem sabe onde achar você volta com mais mercadoria.", ["storage"], { "sold": 40, "met:trader": 2 }, { plank: 6, rope: 2 }, 2, "hand", { b: ["market"] }, { prof: "comerciante" }),
   d("currency", "people", "Salários", "Moeda contada no fim do dia vale mais que promessa.", ["barter"], { "sold": 150, "pop": 3 }, { clay: 6, wood: 2 }, 2, "hand", { f: ["counter", "shelf", "rack"], x: "Permite pagar diárias, abrir empresas e contratar quem não trabalha só por comida." }, { prof: "comerciante" }),
   d("village", "people", "Vida em aldeia", "Gente que chega quer chão, vizinho e fogo aceso.", ["currency", "joinery"], { "pop": 6, "built:depot": 1 }, { stone: 10, plank: 6 }, 3, "hand", { b: ["plaza"], x: "Moradores com economias passam a comprar lotes, erguer casas e abrir negócios em volta." }, { prof: "administrador" }),

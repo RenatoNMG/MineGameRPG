@@ -13,9 +13,11 @@ import { arc } from "../rendering/Camera.js";
 import { Engine, mul, perspective, ortho, lookAt } from "./gl.js";
 import { Mesh, pose, unit } from "./mesh.js";
 import { Terrain } from "./terrain.js";
-import { nature, natureKey, TALL } from "./nature.js";
+import { nature, natureKey, TALL, LEAFY } from "./nature.js";
+import { biomeOf, climateAt } from "../world/lands.js";
 import { person, icon, beast, cart } from "./people.js";
 import { furniture, SEAT, SHELF } from "./furniture.js";
+import { Wildlife } from "./wildlife.js";
 import * as B from "./buildings.js";
 import { walls, roof, leaf, doorsIn } from "./lots.js";
 
@@ -24,15 +26,19 @@ import { walls, roof, leaf, doorsIn } from "./lots.js";
  * O que é igual nos dois (minimapa, textos, ícone de cada trabalho) vem de Renderer. Se o aparelho não tiver WebGL2, o jogo usa aquele.
  */
 const FOV = 0.56; const YAW = { down: 0, up: Math.PI, left: -Math.PI / 2, right: Math.PI / 2 }; const P = Renderer.prototype; const WHITE = [1, 1, 1]; const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
-const WARM = [1, 0.66, 0.3]; const COLD = [0.78, 0.9, 1];
+const WARM = [1, 0.66, 0.3]; const COLD = [0.78, 0.9, 1]; const CRYSTAL = [0.45, 0.85, 1]; const GLOWS = { crystal: 0.95, chest: 0.9, meteor: 1.4, lava: 1.8, icerock: 0.4, obsidian: 0.5 };
+/** Cor do ar em cada terra: tinge a neblina e o céu. */
+const AIR = { snow: [1.12, 1.14, 1.16], desert: [1.26, 1.06, 0.8], savanna: [1.14, 1.04, 0.84], jungle: [0.8, 1.02, 0.86], gold: [1.16, 1.02, 0.84], ash: [0.72, 0.6, 0.58] };
 
+/** Capim das terras novas, por piso: [quanto cobre, cor, tamanho]. */
+const LAWN = { [T.DRY]: [0.42, [1.62, 1.08, 0.72], 1.4], [T.LUSH]: [0.7, [0.62, 0.86, 0.66], 1.35], [T.GOLD]: [0.5, [1.9, 1.12, 0.55], 1.15], [T.DUNE]: [0.05, [1.9, 1.4, 0.9], 0.9], [T.SNOW]: [0.04, [1.6, 1.5, 1.9], 0.9] };
 const slabMesh = () => { const g = new Mesh(); g.pat(0).box(0, 0, 0, 1, 1, 1, "#ffffff"); return g.done(); };
 
 export class Renderer3D {
   constructor(canvas, host = canvas.parentElement, soft = false) {
     this.engine = new Engine(canvas, soft); this.canvas = canvas; this.host = host; this.is3d = true; this.tries = 0;
     this.over = document.createElement("canvas"); this.over.className = "labels"; canvas.after(this.over); this.ctx = this.over.getContext("2d"); canvas.classList.add("deep");
-    this.userZoom = 1; this.near = 1; this.quality = 1; this.slow = 0; this.frames = 0; this.eye = [0, 100, 100]; this.vp = null; this.at = { x: 0, z: 0 }; this.lean = 0; this.rise = 0; this.reach = 165; this.fwd = [0, -1]; this.yaw = Math.PI; this.fov = FOV; this.veils = new Map();
+    this.userZoom = 1; this.near = 1; this.quality = 1; this.slow = 0; this.frames = 0; this.eye = [0, 100, 100]; this.vp = null; this.at = { x: 0, z: 0 }; this.lean = 0; this.rise = 0; this.reach = 165; this.fwd = [0, -1]; this.yaw = Math.PI; this.fov = FOV; this.wild = new Wildlife(); this.veils = new Map();
     this.terrain = new Terrain(this.engine); this.engine.onRestore = () => { this.terrain.keys = null; this.lotKeys.clear(); this.engine.setGround(this.ground); this.terrain.use(this.world, this.season); };
     this.lotKeys = new Map(); this.opened = new Map(); this.doors = new Map(); this.body = new WeakMap(); this.born = new WeakMap();
     this.resize(); this.onResize = () => this.resize(); window.addEventListener("resize", this.onResize);
@@ -77,14 +83,19 @@ export class Renderer3D {
   tag(f) { return this.project(f.x, f.y + 34, 40); }
 
   /* ---------- Mundo ---------- */
-  setWorld(s) { this.veils.clear(); this.world = s.world; this.season = s.season; this.modern = s.world.modern = s.modern; this.ground = paintGround(s.world, s.season); this.engine.setGround(this.ground); this.terrain.use(s.world, s.season); s.world.dirtyTiles.length = 0; this.refreshMinimap(s); }
+  setWorld(s) { this.turning = []; this.veils.clear(); this.world = s.world; this.season = s.season; this.modern = s.world.modern = s.modern; this.ground = paintGround(s.world, s.season); this.engine.setGround(this.ground); this.terrain.use(s.world, s.season); s.world.dirtyTiles.length = 0; this.refreshMinimap(s); }
   refreshMinimap(s) { P.refreshMinimap.call(this, s); }
   sync(s) {
-    const w = s.world; if (this.world !== w || this.season !== s.season || this.modern !== s.modern) { this.setWorld(s); return; }
+    const w = s.world; if (this.world !== w) { this.setWorld(s); return; }
+    if (this.season !== s.season || this.modern !== s.modern) { this.season = s.season; this.modern = w.modern = s.modern; this.terrain.use(w, s.season); this.turnSeason(); } if (this.turning.length) this.repaint(s);
     if (!w.dirtyTiles.length) return; const g = this.ground.getContext("2d"); const done = new Set(); const parts = [];
     for (const [c, r] of w.dirtyTiles) for (const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = c + a; const y = r + b; const k = y * w.cols + x; if (x < 0 || y < 0 || x >= w.cols || y >= w.rows || done.has(k)) continue; done.add(k); paintTile(g, w, x, y, s.season); parts.push([x * 16, y * 16, 16, 16]); }
     this.engine.setGround(this.ground, parts.length > 160 ? null : parts); this.terrain.touch(w.dirtyTiles); w.dirtyTiles.length = 0;
   }
+
+  /** A estação muda a partir de quem joga para fora, uns quadros de chão por vez: sem travar a tela. */
+  turnSeason() { const { cols, rows } = this.world; const list = (this.turning = []); for (let r = 0; r < rows; r += 16) for (let c = 0; c < cols; c += 16) list.push([c, r, Math.hypot((c + 8) * TILE - this.at.x, (r + 8) * TILE - this.at.z)]); list.sort((a, b) => b[2] - a[2]); }
+  repaint(s) { const g = this.ground.getContext("2d"); const w = s.world; const parts = []; for (let i = 0; i < 2 && this.turning.length; i++) { const [c0, r0] = this.turning.pop(); const w1 = Math.min(16, w.cols - c0); const h1 = Math.min(16, w.rows - r0); for (let r = r0; r < r0 + h1; r++) for (let c = c0; c < c0 + w1; c++) paintTile(g, w, c, r, s.season); parts.push([c0 * 16, r0 * 16, w1 * 16, h1 * 16]); } this.engine.setGround(this.ground, parts); }
 
   put(key, make, m, c = WHITE, a = 1, glow = 0, sway = 0, flash = 0) { if (a <= 0.01) return; this.engine.batch(a < 0.99 && key[0] !== "~" ? "~+" + key : key, make).push(m, c[0], c[1], c[2], a, glow, sway, flash); }
   icon(id, x, y, z, k = 1, yaw = 0, a = 1) { this.put("i:" + id, () => icon(id), pose(x, y, z, yaw, k), WHITE, a); }
@@ -102,7 +113,7 @@ export class Renderer3D {
     const e = this.engine; e.begin(); const q = [[0, 0], [this.cw, 0], [this.cw, this.ch], [0, this.ch]].map(([x, y]) => this.pick(x, y)); const reach = this.dist + 1500;
     if (this.lean > 0) this.horizon(q); else this.flatView(q, reach); const { v } = this;
     this.terrain.draw(v); this.carpet(s, v); this.objects(s, t, you); this.lots(game, dt);
-    for (const p of s.people) this.someone(p, game, t); this.traders(s, t); this.links(s, t);
+    for (const p of s.everyone) this.someone(p, game, t); this.traders(s, t); this.links(s, t); this.wild.draw(this, game, s, t, dt);
     if (game.buildType) this.preview(game); if (game.builder) this.blueprint(game); this.smoke(s, t); this.sparks(game); this.weather(s, t); this.lamps(s, t); e.end(this.sky(s, t)); this.labels(game, t);
   }
   flatView(q, reach) {
@@ -126,20 +137,20 @@ export class Renderer3D {
 
   /** Capim e flores soltos: só enfeite, e só perto. */
   carpet(s, v) {
-    const w = s.world; const c0 = Math.max(0, Math.floor(v.x0 / TILE)); const c1 = Math.min(w.cols - 1, Math.floor(v.x1 / TILE)); const r0 = Math.max(0, Math.floor(v.y0 / TILE)); const r1 = Math.min(w.rows - 1, Math.floor(v.y1 / TILE)); if ((!this.behind && (c1 - c0) * (r1 - r0) > 4200) || this.quality < 0.6 || s.season === 3) return; const tint = [[0.86, 0.86, 0.86], [0.74, 0.82, 0.74], [1.2, 0.95, 0.52]][s.season];
-    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) { const k = r * w.cols + c; const k2 = w.tiles[k]; if (k2 > T.FLOWER || w.st.floor[k] || w.st.wall[k] || w.taken[k]) continue; const h = hash2(c, r, 71); if (h > (k2 === T.DARK ? 0.62 : 0.34)) continue; let grow = 1; if (this.behind) { const px = c * TILE - this.at.x; const pz = r * TILE - this.at.z; const n = Math.hypot(px, pz); if (n > 620 || !this.seen({ x: c * TILE, y: r * TILE })) continue; grow = Math.min(1, (620 - n) / 150); } const x = (c + 0.2 + hash2(c, r, 72) * 0.6) * TILE; const z = (r + 0.2 + hash2(c, r, 73) * 0.6) * TILE; const n = Math.floor(h * 97) % 3; if (k2 === T.FLOWER && s.season < 2) this.put("flower" + n, () => nature("flower", n), pose(x, 0, z, h * 20, grow), WHITE, 1, 0, 5); else this.put("grass" + n, () => nature("grass", n), pose(x, 0, z, h * 30, (0.8 + h) * grow), tint, 1, 0, 6); }
+    const w = s.world; const c0 = Math.max(0, Math.floor(v.x0 / TILE)); const c1 = Math.min(w.cols - 1, Math.floor(v.x1 / TILE)); const r0 = Math.max(0, Math.floor(v.y0 / TILE)); const r1 = Math.min(w.rows - 1, Math.floor(v.y1 / TILE)); if ((!this.behind && (c1 - c0) * (r1 - r0) > 4200) || this.quality < 0.6) return; const winter = s.season === 3; const tint = [[0.86, 0.86, 0.86], [0.74, 0.82, 0.74], [1.2, 0.95, 0.52]][s.season] || WHITE;
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) { const k = r * w.cols + c; const k2 = w.tiles[k]; const land = LAWN[k2]; if ((k2 > T.FLOWER ? !land : winter) || w.st.floor[k] || w.st.wall[k] || w.taken[k]) continue; const h = hash2(c, r, 71); if (h > (land ? land[0] : k2 === T.DARK ? 0.62 : 0.34)) continue; let grow = 1; if (this.behind) { const px = c * TILE - this.at.x; const pz = r * TILE - this.at.z; const n = Math.hypot(px, pz); if (n > 620 || !this.seen({ x: c * TILE, y: r * TILE })) continue; grow = Math.min(1, (620 - n) / 150); } const x = (c + 0.2 + hash2(c, r, 72) * 0.6) * TILE; const z = (r + 0.2 + hash2(c, r, 73) * 0.6) * TILE; const n = Math.floor(h * 97) % 3; if (k2 === T.FLOWER && s.season < 2) this.put("flower" + n, () => nature("flower", n), pose(x, 0, z, h * 20, grow), WHITE, 1, 0, 5); else this.put("grass" + n, () => nature("grass", n), pose(x, 0, z, h * 30, (0.8 + h) * grow * (land ? land[2] : 1)), land ? land[1] : tint, 1, 0, 6); }
   }
 
   objects(s, t, you) {
     const { world: w, season } = s; const { dt } = this;
     for (const { o, at } of w.gone) if (at > 0 && o.type === "tree" && this.seen(o) && !w.taken[Math.floor((o.y - 6) / TILE) * w.cols + Math.floor(o.x / TILE)]) this.put("stump", () => nature("stump"), pose(o.x, 0, o.y - 6, o.id));
-    for (const o of w.objects) {
-      if (!this.seen(o, o.b || o.type === "site" ? 60 : 0)) continue; if (o.b) { this.building(o.b, o, s, t, you); continue; }
-      if (o.type === "site") { this.put("site:" + placeById[o.site].look, () => B.siteModel(placeById[o.site].look), pose(o.x, 0, o.y - 18, 0, 0.92), stageOf(s, o.site) ? WHITE : [0.82, 0.82, 0.86], this.veil(o, this.behind && this.hides(o.x, o.y - 18, 38, 30, 84), dt, 0.3)); continue; }
+    const { v: V } = this; w.within(V.x0 - 60, V.y0 - 60, V.x1 + 60, V.y1 + 60, (o) => {
+      if (!this.seen(o, o.b || o.type === "site" ? 60 : 0)) return; if (o.b) { this.building(o.b, o, s, t, you); return; }
+      if (o.type === "site") { this.put("site:" + placeById[o.site].look, () => B.siteModel(placeById[o.site].look), pose(o.x, 0, o.y - 18, 0, 0.92), stageOf(s, o.site) ? WHITE : [0.82, 0.82, 0.86], this.veil(o, this.behind && this.hides(o.x, o.y - 18, 38, 30, 84), dt, 0.3)); return; }
       const [key, v, q] = natureKey(o, season); const tall = TALL[o.type] || 0; const back = this.veil(o, you && (this.behind ? tall > 30 && this.hides(o.x, o.y - 7, 18, 18, tall) : tall > 40 && Math.abs(you.x - o.x) < 34 && o.y > you.y && o.y - you.y < tall * 0.95), dt, this.behind ? 0.2 : 0.4); const shake = o.shake > 0 ? Math.sin(o.shake * 70) * 3 : 0; const j = hash2(o.id, 5, 81);
-      const free = tall && o.type !== "ruinwall" && o.type !== "rubbertree"; const k = o.type === "tree" ? 0.86 + j * 0.3 : 1; const y = o.type === "shoal" ? -3 : 0; const dx = o.type === "shoal" ? Math.sin(t * 0.8 + o.id) * 7 : 0;
-      this.put(key, () => nature(o.type, v, q), pose(o.x + shake + dx, y, o.y - 7, free ? j * 6.28 : o.type === "shoal" ? 0 : (j - 0.5) * 0.7, k, k * (0.94 + j * 0.14), k), WHITE, back, o.type === "crystal" ? 0.4 + s.night * 0.5 : 0, ["tree", "oldtree", "rubbertree"].includes(o.type) ? 1.4 : ["reed", "herb", "bush"].includes(o.type) ? 3 : 0, 0);
-    }
+      const free = tall && o.type !== "ruinwall" && o.type !== "rubbertree"; const k = LEAFY.has(o.type) || o.type === "cactus" ? 0.86 + j * 0.3 : 1; const y = o.type === "shoal" ? -3 : 0; const dx = o.type === "shoal" ? Math.sin(t * 0.8 + o.id) * 7 : 0;
+      this.put(key, () => nature(o.type, v, q), pose(o.x + shake + dx, y, o.y - 7, free ? j * 6.28 : o.type === "shoal" ? 0 : (j - 0.5) * 0.7, k, k * (0.94 + j * 0.14), k), WHITE, back, GLOWS[o.type] ? GLOWS[o.type] * (0.45 + s.night * 0.55) : 0, LEAFY.has(o.type) ? 1.4 : ["reed", "herb", "bush", "fern"].includes(o.type) ? 3 : 0, 0);
+    });
   }
 
   building(b, o, s, t, you) {
@@ -202,12 +213,17 @@ export class Renderer3D {
   }
   someone(p, game, t) {
     const { s } = this; const you = p === s.you; if (p.away || (!you && !this.seen(p))) return; const { world } = s; const { st } = world; const e = this.engine; const L = lookOf(p, s.era); const k = p.age < 14 ? 0.55 + (p.age / 14) * 0.4 : 1;
-    if (you) { const q = this.stance(p, game.moving); if (!this.behind) this.put("~ring", ring, pose(p.x, 0.8, p.y, 0, 1), [0.94, 0.77, 0.42], 0.75); const act = game.swingT > 0; person(e, L, { x: p.x, z: p.y, yaw: q.yaw, step: q.go > 0.3 ? q.step : null, run: game.running && game.moving, breath: t * 2, work: act ? (0.34 - game.swingT) * 16 : null, item: act ? game.swingIcon : null, bend: act ? 0.14 : 0, lie: false }); this.arrow(s, p); return; }
-    const tk = st.key(Math.floor(p.x / TILE), Math.floor((p.y - 2) / TILE)); if (st.room[tk]) { if (!this.openAt(tk)) return; } else if (p.asleep && p.home != null && !p.pose) return;
+    if (you) { const q = this.stance(p, game.moving); if (!this.behind) this.put("~ring", ring, pose(p.x, 0.8, p.y, 0, 1), [0.94, 0.77, 0.42], 0.75); const act = game.swingT > 0; person(e, L, { old: p.age > 66,  x: p.x, z: p.y, yaw: q.yaw, step: q.go > 0.3 ? q.step : null, run: game.running && game.moving, breath: t * 2, work: act ? (0.34 - game.swingT) * 16 : null, item: act ? game.swingIcon : null, bend: act ? 0.14 : 0, lie: false }); this.arrow(s, p); return; }
+    const tk = st.key(Math.floor(p.x / TILE), Math.floor((p.y - 2) / TILE)); if (st.room[tk]) { if (!this.openAt(tk)) return; } else if (p.asleep && p.home != null && !p.pose && !p.out) return;
     if (p.pose) { const [kind, x, y] = p.pose; const o = st.at.get(st.key(Math.floor(x / TILE), Math.round((y + 13) / TILE))); const h = SEAT[o?.type] ?? 10; const d = o && FURNITURE[o.type]; const z = o ? (o.r + d.h / 2) * TILE : y + 28; if (kind === "lie") person(e, L, { x, y: h - 2, z: z - 3, yaw: 0, k: k * 0.92, lie: true, cover: true }); else person(e, L, { x, y: h - 4, z: z + 3, yaw: 0, k, sit: true, breath: t * 2 + p.id }); return; }
     if (p.age < 2 && p.guardian && !p.asleep) { const g = s.person(p.guardian); if (g && Math.abs(g.x - p.x) < 40) return; } if (p.asleep) { person(e, L, { x: p.x, z: p.y - 4, yaw: 0, k, lie: true }); return; }
-    const q = this.stance(p, !!p.moving); const busy = ((p.mode === "work" || p.task) && !p.idle && p.mode !== "sleep" && !p.path && p.busyAt > s.t - 0.4) || (p.mode === "work" && !p.path && p.job && !p.job.rest && !p.idle); const load = p.mode === "market" && p.path && p.job?.item;
-    person(e, L, { x: p.x, z: p.y, yaw: q.yaw, k, step: q.go > 0.3 ? q.step : null, breath: t * 2 + p.id, work: busy ? t * 6 + p.id : null, item: busy ? P.workIcon.call(this, s, p) : load || null, hold: !!load, bend: busy ? 0.12 : 0, nod: p.talk > s.t ? Math.sin(t * 6 + p.id) * 0.12 : 0 });
+    const q = this.stance(p, !!p.moving); const busy = ((p.mode === "work" || p.task) && !p.moving && !p.idle && p.mode !== "sleep" && !p.path && p.busyAt > s.t - 0.4) || (p.mode === "work" && !p.path && p.job && !p.job.rest && !p.idle); const load = (p.load && p.path && p.load) || (p.mode === "market" && p.path && p.job?.item);
+    person(e, L, { x: p.x, z: p.y, yaw: q.yaw, k, step: q.go > 0.3 ? q.step : null, breath: t * 2 + p.id, work: busy ? t * 6 + p.id : null, item: busy ? P.workIcon.call(this, s, p) : load || null, hold: !!load, bend: busy ? 0.12 : 0, nod: p.talk > s.t ? Math.sin(t * 6 + p.id) * 0.12 : 0, look: this.glance(p, q, s.you), old: p.age > 66, wave: q.hi > t ? t * 11 : null });
+  }
+  /** Quem está perto vira a cabeça para você e, na primeira vez em que se cruzam, acena. */
+  glance(p, q, you) {
+    const dx = you ? you.x - p.x : 0; const dy = you ? you.y - p.y : 0; const near = you && Math.hypot(dx, dy) < 130; let a = 0; if (near) { a = (Math.atan2(dx, dy) - q.yaw) % (Math.PI * 2); if (a > Math.PI) a -= Math.PI * 2; if (a < -Math.PI) a += Math.PI * 2; if (Math.abs(a) > 1.9) a = 0; if (!q.met) { q.met = true; q.hi = this.t + 1.5; } } else if (you && Math.hypot(dx, dy) > 420) q.met = false;
+    q.look = (q.look || 0) + (clamp(a, -1, 1) - (q.look || 0)) * (1 - Math.exp(-6 * this.dt)); return q.look;
   }
   arrow(s, p) { const m = s.building(p.mark); if (!m) return; const z = sizeOf(m); const x = (m.c + z.w / 2) * TILE; const y = (m.r + z.h) * TILE; if (Math.hypot(x - p.x, y - p.y) < 130) return; const a = Math.atan2(x - p.x, y - p.y); this.put("arrow", () => { const g = new Mesh(); g.pat(0).lit(1).tri([-8, 0, 0], [8, 0, 0], [0, 0, 17], "#ffd23f", null, [0, 1, 0]).tri([-8, 0, 0], [0, 0, 17], [0, 5, 2], "#ffd23f", null, [-1, 1, 0]).tri([8, 0, 0], [0, 0, 17], [0, 5, 2], "#e8b020", null, [1, 1, 0]); return g.done(); }, pose(p.x + Math.sin(a) * 46, 7 + Math.sin(this.t * 4) * 1.5, p.y + Math.cos(a) * 46, a), WHITE, 1, 0.8); }
   traders(s, t) {
@@ -236,17 +252,18 @@ export class Renderer3D {
   /* ---------- Fumaça, faíscas, clima ---------- */
   smoke(s, t) {
     const puff = (x, y, z, i, big) => { const k = (t * 0.28 + i / (big ? 6 : 4) + x * 0.01) % 1; const q = ((big ? 6 : 4) + k * (big ? 17 : 10)) * 0.55; const c = big ? 0.32 + k * 0.2 : 0.8; this.put("~puff", puffMesh, pose(x + k * 24 + Math.sin(t + i) * 3, y + k * (big ? 74 : 46), z - k * 4, i + k * 2, q), [c, c, c * 1.02], (1 - k) * (big ? 0.55 : 0.4)); };
-    for (const o of s.world.nodes.building || s.world.objects) {
-      if (!o.b?.done || !this.seen(o, 80)) continue; const d = BUILDINGS[o.b.type]; const { gen } = d; const L = LOOK[o.b.type]; if (!L?.chimney) continue; const on = gen ? gen.burn && o.b.spin > 0.05 : d.housing ? s.season === 3 || s.night > 0.4 : o.b.workers.length && s.hour > 6 && s.hour < 18; if (!on) continue;
+    const { v } = this; const list = []; s.world.within(v.x0 - 80, v.y0 - 80, v.x1 + 80, v.y1 + 80, (o) => { if (o.b?.done) list.push(o); });
+    for (const o of list) {
+      if (!this.seen(o, 80)) continue; const d = BUILDINGS[o.b.type]; const { gen } = d; const L = LOOK[o.b.type]; if (!L?.chimney) continue; const on = gen ? gen.burn && o.b.spin > 0.05 : d.housing ? s.season === 3 || s.night > 0.4 : o.b.workers.length && s.hour > 6 && s.hour < 18; if (!on) continue;
       const cx = (o.b.c + d.w / 2) * TILE; const cz = (o.b.r + d.h / 2) * TILE; for (let n = 0; n < L.chimney; n++) { const [x, y, z] = B.stackAt(o.b.type, n); for (let i = 0; i < (gen ? 6 : 4); i++) puff(cx + x, y, cz + z, i, !!gen); }
     }
-    for (const b of s.fires) if (burning(b) && this.seen({ x: b.c * TILE, y: b.r * TILE })) for (let i = 0; i < 4; i++) puff((b.c + 0.5) * TILE, 20, (b.r + 0.5) * TILE, i, false);
+    for (const b of [...s.fires, ...s.camps]) if (burning(b) && this.seen({ x: b.c * TILE, y: b.r * TILE })) for (let i = 0; i < 4; i++) puff((b.c + 0.5) * TILE, 20, (b.r + 0.5) * TILE, i, false);
     for (const b of this.openLots) for (const o of b.furn) if (o.type === "furnace" && o.user && s.t < o.till) for (let i = 0; i < 5; i++) puff((o.c + 0.55) * TILE, 90, (o.r + 0.7) * TILE, i, true);
   }
   /** Partículas do jogo: no desenho plano a altura está somada ao y; aqui ela volta a ser altura. */
   sparks(game) { for (const q of game.particles) { let y0 = this.born.get(q); if (y0 == null) this.born.set(q, (y0 = q.y)); const y = Math.max(1, 14 + y0 - q.y); this.put("dot", dot, pose(q.x, y, y0 + 14, q.x, q.size * 1.1), unit(q.color), clamp((q.life / q.max) * 1.6, 0, 1)); } }
   weather(s, t) {
-    if (s.season < 2) return; const snow = s.season === 3; const R = this.behind ? 430 : clamp(this.size.w * 0.62, 300, 900); const ox = this.at.x + (this.behind ? this.fwd[0] * 260 : 0); const oz = this.at.z + (this.behind ? this.fwd[1] * 260 : 0); const n = snow ? 260 : 34; const wrap = (v) => ((v % (R * 2)) + R * 2) % (R * 2) - R; const top = 230;
+    const feel = climateAt(this.at.x, this.at.z, s.season); if (feel < 2) return; const snow = feel === 3; const R = this.behind ? 430 : clamp(this.size.w * 0.62, 300, 900); const ox = this.at.x + (this.behind ? this.fwd[0] * 260 : 0); const oz = this.at.z + (this.behind ? this.fwd[1] * 260 : 0); const n = snow ? 260 : 34; const wrap = (v) => ((v % (R * 2)) + R * 2) % (R * 2) - R; const top = 230;
     for (let i = 0; i < n; i++) { const fall = snow ? 34 + (i % 5) * 9 : 24; const x = ox + wrap(hash2(i, 1) * R * 2 + Math.sin(t * 0.7 + i) * 26 + t * 14 - ox); const z = oz + wrap(hash2(i, 2) * R * 2 - oz); const y = top - ((hash2(i, 3) * top + t * fall) % top); if (snow) this.put("~flake", dot, pose(x, y, z, 0, 1.6 + (i % 2) * 0.8), WHITE, 0.85); else this.put("fall", () => { const g = new Mesh(true); g.tri([-2.6, 0, 0], [2.6, 0, 0], [0, 0, 4.4], "#ffffff", null, [0, 1, 0]); return g.done(); }, pose(x, y, z, t + i, 1, 1, 1, Math.sin(t * 2 + i), t * 1.5 + i), i % 2 ? [0.86, 0.55, 0.2] : [0.9, 0.7, 0.25]); }
   }
 
@@ -254,19 +271,19 @@ export class Renderer3D {
   sky(s, t) {
     const h = s.hour; const n = s.night; const electric = s.count("power") > 0; const day = clamp((h - 4.5) / 16, 0, 1); const moon = n > 0.55; const az = moon ? 0.7 : (day - 0.5) * 2.1; const el = moon ? 0.95 : 0.52 + Math.sin(day * Math.PI) * 0.5;
     const dir = [Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el) * 0.8]; const l = Math.hypot(...dir); for (let i = 0; i < 3; i++) dir[i] /= l; const edge = clamp(1 - Math.abs(n - 0.55) * 4, 0, 1); const warm = clamp(1 - Math.min(Math.abs(h - 6.4), Math.abs(h - 18.4)) / 2.2, 0, 1);
-    const cold = s.season === 3; const sunCol = mix(mix([0.68, 0.65, 0.58], [0.86, 0.56, 0.34], warm), [0.12, 0.16, 0.27], n); const lift = electric ? 1.2 : 1; const sky = mix(cold ? [0.6, 0.65, 0.74] : [0.58, 0.63, 0.68], [0.22 * lift, 0.26 * lift, 0.38 * lift], n); const earth = mix([0.44, 0.43, 0.38], [0.13 * lift, 0.15 * lift, 0.25 * lift], n); const fog = mix(mix(cold ? [0.78, 0.84, 0.88] : [0.62, 0.74, 0.76], [0.8, 0.62, 0.48], warm * 0.6), [0.05, 0.08, 0.16], n);
+    const cold = climateAt(this.at.x, this.at.z, s.season) === 3; const air = AIR[biomeOf(Math.floor(this.at.x / TILE), Math.floor(this.at.z / TILE))] || WHITE; this.air = mix(this.air || air, air, 1 - Math.exp(-1.4 * this.dt)); const tone = (c) => c.map((q, i) => q * (1 + (this.air[i] - 1) * (1 - n))); const sunCol = mix(mix([0.68, 0.65, 0.58], [0.86, 0.56, 0.34], warm), [0.12, 0.16, 0.27], n); const lift = electric ? 1.2 : 1; const sky = mix(cold ? [0.6, 0.65, 0.74] : [0.58, 0.63, 0.68], [0.22 * lift, 0.26 * lift, 0.38 * lift], n); const earth = mix([0.44, 0.43, 0.38], [0.13 * lift, 0.15 * lift, 0.25 * lift], n); const fog = mix(mix(cold ? [0.78, 0.84, 0.88] : [0.62, 0.74, 0.76], [0.8, 0.62, 0.48], warm * 0.6), [0.05, 0.08, 0.16], n);
     const { lean } = this; const near = clamp(Math.max(this.v.x1 - this.v.x0, (this.v.y1 - this.v.y0) * 1.1) * 0.95, 700, 2300); const size = lean > 0.5 ? 1150 : near; const step = size / this.engine.shadowSize; const r = [dir[2], 0, -dir[0]]; const rl = Math.hypot(...r); r[0] /= rl; r[2] /= rl; const u = [dir[1] * r[2], dir[2] * r[0] - dir[0] * r[2], -dir[1] * r[0]];
     // O centro da sombra anda de texel em texel: a beirada não treme quando a câmera se move.
     const c = lean > 0.5 ? [this.at.x + this.fwd[0] * 400, 0, this.at.z + this.fwd[1] * 400] : [this.at.x, 0, (this.at.z * 2 + this.v.y0 + this.v.y1) / 4]; const a = c[0] * r[0] + c[2] * r[2]; const b = c[0] * u[0] + c[2] * u[2]; const da = Math.round(a / step) * step - a; const db = Math.round(b / step) * step - b; const at = [c[0] + r[0] * da + u[0] * db, u[1] * db, c[2] + r[2] * da + u[2] * db]; const V = lookAt([at[0] + dir[0] * 1400, at[1] + dir[1] * 1400, at[2] + dir[2] * 1400], at);
-    return { vp: this.vp, sunVP: mul(ortho(size, size, 60, 3000), V), sunDir: dir, sunCol: sunCol.map((v) => v * (1 - edge * 0.5)), sky, earth, fog, eye: this.eye, at: [this.at.x, 0, this.at.z], fogAt: lean > 0 ? [this.far * 0.34 + (1 - lean) * 500, this.far * 0.62 + (1 - lean) * 900] : [this.dist + 420, 1900], dome: lean > 0 ? { V: this.V, t: Math.tan(this.fov / 2), a: this.cw / this.ch, top: mix(mix(cold ? [0.5, 0.63, 0.78] : [0.3, 0.54, 0.82], [0.36, 0.42, 0.66], warm), [0.015, 0.028, 0.085], n), night: n, moon: moon ? 1 : 0 } : null, time: t, shade: (1 - edge) * (moon ? 0.6 : 0.92) };
+    return { vp: this.vp, sunVP: mul(ortho(size, size, 60, 3000), V), sunDir: dir, sunCol: sunCol.map((v) => v * (1 - edge * 0.5)), sky, earth, fog: tone(fog), eye: this.eye, at: [this.at.x, 0, this.at.z], fogAt: lean > 0 ? [this.far * 0.34 + (1 - lean) * 500, this.far * 0.62 + (1 - lean) * 900] : [this.dist + 420, 1900], dome: lean > 0 ? { V: this.V, t: Math.tan(this.fov / 2), a: this.cw / this.ch, top: mix(mix(cold ? [0.5, 0.63, 0.78] : [0.3, 0.54, 0.82], [0.36, 0.42, 0.66], warm), s.event?.id === "aurora" ? [0.05, 0.34, 0.2] : [0.015, 0.028, 0.085], n).map((q, i) => q * (1 + (this.air[i] - 1) * 0.7)), night: n, moon: moon ? 1 : 0 } : null, time: t, shade: (1 - edge) * (moon ? 0.6 : 0.92) };
   }
   lamps(s, t) {
     const k = s.night; if (k < 0.03) return; const e = this.engine; const electric = s.count("power") > 0; const flick = 1 + Math.sin(t * 11) * 0.03 + Math.sin(t * 17) * 0.03; const add = (x, y, z, r, c, p) => { if (Math.abs(x - this.at.x) < 1500 && Math.abs(z - this.at.z) < 1400) e.light(x, y, z, r, c, p * k); };
     if (s.you) add(s.you.x, 40, s.you.y + 14, 150, [0.75, 0.75, 0.85], 0.62); const lamp = electric ? COLD : WARM;
     for (const b of this.openLots) { for (const o of b.furn) { const d = FURNITURE[o.type]; if (d.light) add((o.c + 0.5) * TILE, 34, (o.r + 0.5) * TILE, d.light * 1.5, WARM, 1); else if (d.cook && !d.watts) add((o.c + 0.5) * TILE, 22, (o.r + 1.3) * TILE, 170, WARM, 0.8 * flick); } if (s.powered(b)) { const z = sizeOf(b); add((b.c + z.w / 2) * TILE, 70, (b.r + z.h / 2) * TILE, z.w * 28, COLD, 0.8); } }
     for (const b of s.buildings) if (b.lot && b.area && (s.powered(b) || P.warmLight(b))) { const [c, r, , dr] = b.doors?.[0] || [b.c, b.r, 0, b.r + 1]; add((c + 0.5) * TILE, 34, (r + 0.5 + (dr >= r ? 0.9 : -0.9)) * TILE, 130, s.powered(b) ? COLD : WARM, 0.9); }
-    if (s.trader) add(s.trader.x, 34, s.trader.y + 6, 160, WARM, 0.9); for (const b of s.fires) if (burning(b)) add((b.c + 0.5) * TILE, 26, (b.r + 0.6) * TILE, (b.fuel > 4 ? 330 : 210) * flick, [1.15, 0.62, 0.26], 1.35 * flick);
-    for (const o of s.world.objects) { if (o.def.light) add(o.x, 20, o.y, o.def.light * flick, WARM, 1); if (!o.b?.done) continue; const d = BUILDINGS[o.b.type]; if (d.pole && s.powered(o.b)) add(o.x, 66, o.y, 230, COLD, 1); else if (lit(o.b.type)) add(o.x, 34, (o.b.r + d.h) * TILE + 8, electric ? 180 : 140, lamp, 0.8); else if (["plaza", "market"].includes(o.b.type)) add(o.x, 40, o.y - 20, 210, lamp, 0.8); }
+    if (s.trader) add(s.trader.x, 34, s.trader.y + 6, 160, WARM, 0.9); for (const b of [...s.fires, ...s.camps]) if (burning(b)) add((b.c + 0.5) * TILE, 26, (b.r + 0.6) * TILE, (b.fuel > 4 ? 330 : 210) * flick, [1.15, 0.62, 0.26], 1.35 * flick);
+    const { x: X, z: Z } = this.at; s.world.within(X - 1500, Z - 1400, X + 1500, Z + 1400, (o) => { if (o.def.light) add(o.x, 20, o.y, o.def.light * flick, o.type === "crystal" ? CRYSTAL : WARM, 1); if (!o.b?.done) return; const d = BUILDINGS[o.b.type]; if (d.pole && s.powered(o.b)) add(o.x, 66, o.y, 230, COLD, 1); else if (lit(o.b.type)) add(o.x, 34, (o.b.r + d.h) * TILE + 8, electric ? 180 : 140, lamp, 0.8); else if (["plaza", "market"].includes(o.b.type)) add(o.x, 40, o.y - 20, 210, lamp, 0.8); });
   }
 
   /* ---------- Textos ---------- */

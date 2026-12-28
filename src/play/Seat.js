@@ -5,6 +5,7 @@ import { body, remove, ADULT } from "../sim/People.js";
 import { Camera } from "../rendering/Camera.js";
 import { makeRenderer } from "../render3d/make.js";
 import { FrontierActions, defOf } from "./FrontierActions.js";
+import { reckon } from "../frontier/wonders.js";
 import { scout } from "../frontier/explore.js";
 import { put } from "../sim/bag.js";
 import { ITEMS } from "../data/items.js";
@@ -79,7 +80,7 @@ export class Seat {
     // Uma obra concluída ou árvore que rebrotou pode ocupar o lugar onde o jogador estava.
     if (s.world.blocked(you.x, you.y, you.hw, you.hh)) Object.assign(you, s.world.freeSpot(you.x, you.y));
     if (this.builder) { this.builder.play(dt); return; }
-    this.discover();
+    this.discover(); if ((this.reckonT = (this.reckonT || 0) - dt) <= 0) { this.reckonT = 0.4; reckon(s, you); }
     const a = this.steer(this.input.axis());
     this.moving = !!(a.x || a.y);
     this.running = this.moving && this.input.running && you.rest > 5;
@@ -191,16 +192,19 @@ export class Seat {
   /* ---------- Acontecimentos da sociedade ---------- */
   event(type, d) {
     const { s, pid } = this;
-    if (type === "log") { if (["idea", "tech", "gov", "bad", "trade"].includes(d.kind) || (d.kind === "build" && d.text.includes("(sua)"))) this.toast(d.text); this.ui.dirty = true; }
+    if (type === "log") { if (["idea", "tech", "gov", "bad", "trade", "folk", "find"].includes(d.kind) || (d.kind === "build" && d.text.includes("(sua)"))) this.toast(d.text); this.ui.dirty = true; }
+    if (type === "met") { this.sfx("level"); this.ui.dirty = true; } if (type === "visit") this.sfx("quest");
+    if (type === "goal" && d.p.id === pid) { this.sfx("coin"); this.ui.reward(d.g); } if (type === "feat" && d.p.id === pid) this.sfx("level");
+    if (type === "star") { this.star = { x: d.x, y: d.y, at: this.clock }; this.sfx("fall"); this.mapOld = true; } if (type === "bark" && Math.hypot(d.q.x - this.you.x, d.q.y - this.you.y) < 500) this.sfx("bark"); if (type === "happening" || type === "feast") this.sfx("quest"); if (type === "stage" && d.c.met) this.sfx("era");
     if (type === "note" && d.p.id === pid) this.toast(d.text);
     if (type === "level" && d.p.id === pid) { this.sfx("level"); this.toast(`${PROFESSIONS[d.prof].name} nível ${d.level}. ${PROFESSIONS[d.prof].perk}`); }
-    if (type === "built") { this.renderer.refreshMinimap(s); this.sfx("build"); const { b } = d; if (b.owner === pid && b.beds && !b.use && this.you.home == null) { this.you.home = b.id; this.toast("Esta agora é a sua casa."); } }
+    if (type === "built") { this.mapOld = true; this.sfx("build"); const { b } = d; if (b.owner === pid && b.beds && !b.use && this.you.home == null) { this.you.home = b.id; this.toast("Esta agora é a sua casa."); } }
     if (type === "idea" || type === "guest" || type === "trader") { this.sfx("quest"); if (type === "guest") this.toast(`${d.p.name} chegou, atraído pela fumaça. Fale antes que siga viagem.`); }
     if (type === "birth" && d.p.parents.includes(pid)) this.ui.message("Nasceu " + d.p.name, "Sua família cresceu. Um dia, esta criança pode continuar a sua história.");
     if (type === "sick" && d.p.id === pid) this.toast("Você adoeceu. Remédio e comida ajudam.");
     if (type === "bankrupt" && d.p.id === pid) this.ui.message(`${d.name} faliu`, "A empresa passou seis dias sem honrar as contas. O estoque foi vendido, a equipe saiu e o imóvel ficou vago. O que você aprendeu continua com você.");
     if (type === "class" && d.p.id === pid) this.sfx(d.up ? "level" : "deny");
-    if (type === "site") this.renderer.refreshMinimap(s);
+    if (type === "site") this.mapOld = true;
     if (type === "caravanBack") this.sfx("coin");
     if (type === "youDied" && d.p.id === pid) this.succession();
     if (type === "day") this.ui.dirty = true;

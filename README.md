@@ -1,6 +1,6 @@
 # As Minas de Eldor
 
-Sobrevivência, descobertas e indústria em um mundo 3D, sem combate. Há um só começo: você acorda sozinho num mundo selvagem, sem dinheiro, casa ou ferramentas. O resto, do primeiro fogo à fábrica automática e ao povoado em volta dela, é descoberto e construído durante o jogo.
+Sobrevivência, descobertas e indústria em um mundo 3D cheio de biomas e de povos que evoluem por conta própria, sem combate. Há um só começo: você acorda sozinho num mundo selvagem, sem dinheiro, casa ou ferramentas. O resto, do primeiro fogo à fábrica automática e ao povoado em volta dela, é descoberto e construído durante o jogo.
 
 HTML, CSS e JavaScript puros: sem etapa de build e sem dependências para jogar.
 
@@ -31,6 +31,7 @@ Com o comando acima, abra `http://localhost:4173`. O jogo salva sozinho no naveg
 | C, K, F | menus | fabricar, mercado, finanças |
 | J, L, V | menus | ofícios, imóveis, empresas |
 | B, T, O, G, M, H | menus | construir, descobertas, gente, povoado, mapa, personagem |
+| U, Y | menus | outros povos, metas e feitos |
 | Esc | B volta, Start abre o menu | voltar e pausar |
 
 O jogo percebe sozinho qual aparelho está em uso e troca as dicas na tela.
@@ -43,7 +44,10 @@ A câmera fica atrás de quem joga e "para a frente" é para onde ela olha. Ao c
 
 ## Como funciona
 
-- **Descobertas:** são 98, sem níveis nem eras. Cada uma nasce do que você viveu (colher, fabricar, construir, explorar), vira uma ideia e precisa ser testada com material de verdade. A tentativa pode falhar e gastar metade. Dinheiro não compra saber. O painel Descobertas reúne ideias, árvore, achados e diário.
+- **Começo:** a tela mostra uma meta por vez, com prêmio. Há um velho que ensina o caminho, um cachorro para conquistar com comida (depois ele fareja baús, ruínas e pedras do céu) e, na primeira noite, algo cai do céu.
+- **Mundo:** 256 × 192 quadros. Em volta do vale há tundra, savana, deserto, selva, campos dourados, terras vulcânicas e praia, cada um com clima, plantas, recursos, baús e ruínas próprios.
+- **Outros povos:** quatro famílias começam com um fogo, como você. Elas colhem, dormem, erguem casas, têm filhos, viajam, trocam saberes, fundam aldeias novas e, em cerca de 150 dias, chegam à sociedade moderna. Dá para trocar mercadorias, atender pedidos, ensinar, aprender, presentear, festejar e chamar gente para morar com você.
+- **Descobertas:** são 101, sem níveis nem eras. Cada uma nasce do que você viveu (colher, fabricar, construir, explorar), vira uma ideia e precisa ser testada com material de verdade. A tentativa pode falhar e gastar metade. Dinheiro não compra saber. O painel Descobertas reúne ideias, árvore, achados e diário.
 - **Fabricação:** tudo se encadeia. Madeira vira tábua, tábua vira bancada, bancada faz ferramentas melhores, que alcançam materiais novos, que viram engrenagens, máquinas e eletrônica.
 - **Exploração:** o mapa começa encoberto. Ruínas, minas e oficinas antigas têm várias etapas e pedem luz, ferramenta ou conhecimento. Algumas descobertas só existem lá.
 - **Energia e automação:** rodas, cata-ventos e caldeiras movem eixos; usinas dão eletricidade. Esteiras ligam um lugar ao outro e centrais de comando tocam máquinas sem operador. Tudo gasta combustível e peças.
@@ -59,7 +63,7 @@ A câmera fica atrás de quem joga e "para a frente" é para onde ela olha. Ao c
 | `src/data` | Somente dados: itens, receitas, profissões, construções, descobertas, lugares |
 | `src/sim` | A sociedade, sem tela: mercado, trabalho, pessoas, governo, crescimento, comércio |
 | `src/city` | Vida de povoado, sem tela: moradias, empregos, lojas, indústria, classes e contas |
-| `src/frontier` | O jogo em si: descobertas, exploração, fogo, energia, tarefas da equipe, colonos e comércio |
+| `src/frontier` | O jogo em si: descobertas, exploração, fogo, energia, tarefas da equipe, colonos, comércio, outros povos (`clans.js`) e acontecimentos (`wonders.js`) |
 | `src/world` | Terreno, recursos, colisão e caminhos |
 | `src/play` | O que cada jogador pode fazer (`Actions`, `CityActions`, `FrontierActions`), assento de cada jogador (`Seat`) e modo de construção (`Builder`) |
 | `src/rendering` | Desenho do mundo, das pessoas, dos prédios e dos ícones |
@@ -71,12 +75,12 @@ Para expandir, comece por `src/data`: um item, receita ou descoberta novo passa 
 
 ## Testes
 
-`npm install && npm test` roda o Playwright: começo, telas, sobrevivência, indústria, falência, povoado, salvamento e tela dividida. `tests/checks.js` reúne as conferências. `tests/pioneer.js` é um jogador automático que parte do zero, sem trapaças, e devolve as descobertas em que travou.
+`npm install && npm test` roda o Playwright: começo, telas, sobrevivência, indústria, falência, povoado, outros povos, biomas, salvamento e tela dividida. `tests/checks.js` reúne as conferências e `tests/folk.js` acompanha os outros povos por muitos dias. `tests/pioneer.js` é um jogador automático que parte do zero, sem trapaças, e devolve as descobertas em que travou.
 
 ## Limites atuais
 
 - A população vai até cerca de 90 habitantes.
-- As comunidades vizinhas existem no mapa e no comércio, mas não podem ser visitadas.
+- Os outros povos somam até cerca de 120 pessoas. As comunidades do comércio de caravanas continuam fora do mapa.
 - Há um save, guardado no navegador usado.
 - Dois jogadores só na mesma tela; não há jogo pela internet.
 - As lojas dos moradores abrem e quebram com frequência.

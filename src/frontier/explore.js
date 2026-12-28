@@ -32,6 +32,7 @@ export function demands(s, p, stage) {
   if (n.tool) out.push({ text: `Ferramenta de ${{ 1.25: "pedra", 1.6: "cobre", 1.8: "bronze", 2: "ferro", 2.5: "aço" }[n.tool]} ou melhor`, ok: tool >= n.tool });
   if (n.light) out.push({ text: n.light > 1 ? "Lampião" : "Tocha ou lampião", ok: have(p.inv, "lantern") > 0.05 || (n.light < 2 && have(p.inv, "torch") >= 0.98) });
   if (n.tech) out.push({ text: s.techs.has(n.tech) ? `Saber: ${discoveryById[n.tech].name}` : "Um conhecimento que ainda falta", ok: s.techs.has(n.tech) });
+  for (const f of n.finds || []) out.push({ text: s.finds[f] ? FINDS[f] : "Uma luz que ainda não foi achada", ok: !!s.finds[f] });
   const bags = bagsNear(s, p); for (const [id, q] of Object.entries(n.items || {})) out.push({ text: `${q} ${ITEMS[id].name.toLowerCase()}`, ok: !lacking(bags, { [id]: q }) });
   return out;
 }

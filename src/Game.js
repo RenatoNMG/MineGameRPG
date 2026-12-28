@@ -6,6 +6,7 @@ import { generateWilds } from "./world/wilds.js";
 import { createPerson } from "./sim/People.js";
 import { startSite, finish } from "./sim/Growth.js";
 import { Frontier } from "./frontier/Frontier.js";
+import { romp } from "./frontier/wonders.js";
 import { Seat } from "./play/Seat.js";
 
 /* GAME — dono do mundo, do relógio e do save. O que é de cada jogador mora em play/Seat.js; as regras, em sim/, city/ e frontier/. */
@@ -106,7 +107,8 @@ export class Game {
       if (this.hoursPassed > 0) s.advance(this.hoursPassed);
       if ((this.saveTimer = (this.saveTimer ?? 45) - dt) <= 0) { this.saveTimer = 45; this.save(); }
     }
-    for (const o of s.world.objects) if (o.shake > 0) o.shake -= dt;
+    for (const { you } of this.seats) if (you) s.world.within(you.x - 1100, you.y - 1100, you.x + 1100, you.y + 1100, (o) => { if (o.shake > 0) o.shake -= dt; });
+    if (this.mode === "play" && !this.paused()) romp(s, Math.min(dt, 0.1), this.clock);
     for (const q of [...this.seats]) q.as(() => q.frame(dt));
     this.audio.update(s.era, s.night > 0.5);
   }

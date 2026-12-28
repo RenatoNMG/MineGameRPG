@@ -1,15 +1,15 @@
 import { TILE, seeded, hash2 } from "../core/util.js";
 import { T } from "./tiles.js";
 import { PLACES } from "../data/places.js";
+import { OLD, expand, biomeOf, BIOMES } from "./lands.js";
 
 /*
- * TERRAS DE ELDOR — o mundo único do jogo, gerado de um seed fixo. Ninguém mora aqui no começo.
+ * O VALE DE ELDOR — onde o jogo começa, gerado de um seed fixo. Ninguém mora aqui no começo.
  * Serra ao norte (com um vale escondido e uma gruta fechada), rio a leste, mata fechada e ruínas além dele, brejo ao sul.
- * Mudar a ordem dos objetos altera os ids do save: aumente VERSION em core/Save.js se fizer isso.
+ * Mudar a ordem dos objetos altera os ids do save. Coisa nova entra em lands.js, que só acrescenta no fim da lista.
  */
 const px = (c) => (c + 0.5) * TILE;
 const base = (r) => (r + 1) * TILE - 4;
-export const COLS = 176; export const ROWS = 132;
 export const CAMP = { c: 58, r: 82 };
 /** Regiões com nome: a primeira que contém o ponto vale. */
 export const REGIONS = [
@@ -25,14 +25,17 @@ const inside = (z, c, r, k = 1) => ((c - z.c) / z.a) ** 2 + ((r - z.r) / z.b) **
 export const riverAt = (r) => 112 + Math.sin(r / 9) * 5 + Math.sin(r / 4) * 1.2;
 const ridgeAt = (c) => 17 + Math.sin(c / 7) * 2.6 + Math.sin(c / 2.7) * 1.1;
 export function regionOf(c, r) {
+  const land = biomeOf(c, r); if (land !== "vale") return BIOMES[land].name; if (c >= OLD.cols || r >= OLD.rows) return "Fronteira do vale";
   const z = REGIONS.find((q) => inside(q, c, r)); if (z) return z.name;
   if (r < ridgeAt(c) + 9) return "Pé da serra"; if (c > riverAt(r) + 3) return "Mata fechada"; if (c < 34) return "Bosque do oeste"; return "Vale de Eldor";
 }
 /** Ponte quebrada: linhas do rio que viram caminho depois do conserto. */
 export const BRIDGE = { r: 78, from: 104, to: 124 };
 
-export function generateWilds() {
-  const cols = COLS; const rows = ROWS; const center = { ...CAMP };
+/** O mundo inteiro: o vale, gerado como sempre foi, e as terras novas em volta. */
+export const generateWilds = () => expand(valley(), riverAt);
+function valley() {
+  const { cols, rows } = OLD; const center = { ...CAMP };
   const tiles = new Uint8Array(cols * rows); const objects = []; const used = new Set(); const rnd = seeded(70531);
   const get = (c, r) => (c < 0 || r < 0 || c >= cols || r >= rows ? T.ROCK : tiles[r * cols + c]);
   const set = (c, r, t) => { if (c >= 0 && r >= 0 && c < cols && r < rows) tiles[r * cols + c] = t; };
@@ -59,7 +62,7 @@ export function generateWilds() {
 
   const ridge = []; for (let c = 26; c < 104; c += 4) ridge.push({ c, r: Math.ceil(ridgeAt(c)) + 2 }); for (let c = 124; c < 168; c += 5) ridge.push({ c, r: Math.ceil(ridgeAt(c)) + 2 });
 
-  for (const p of PLACES) { put("site", p.c, p.r, { site: p.id }); for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) used.add((p.r + y) * cols + p.c + x); }
+  for (const p of PLACES) if (!p.far) { put("site", p.c, p.r, { site: p.id }); for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) used.add((p.r + y) * cols + p.c + x); }
   // Ruínas: restos de paredes de uma cidade esquecida.
   for (const [c, r, w, h] of [[134, 33, 8, 6], [146, 32, 7, 5], [154, 40, 8, 7], [135, 44, 7, 6], [146, 46, 6, 5]]) for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) { const edge = x === c || y === r || x === c + w - 1 || y === r + h - 1; if (edge && hash2(x, y, 9) < 0.62 && free(x, y)) put("ruinwall", x, y); else if (!edge && hash2(x, y, 5) < 0.5) set(x, y, T.PATH); }
   // Cerca viva de espinhos em volta do bosque ancestral.
@@ -90,5 +93,5 @@ export function generateWilds() {
     const m = (n - f) / (1 - f); // O resto do sorteio: quanto mais aberto, mais variado.
     if (m < 0.012) put("rock", c, r); else if (m < 0.036) put("bush", c, r); else if (m < 0.05) put("reed", c, r); else if (m < 0.058) put("herb", c, r); else if (m < 0.066 && d > 12) put("burrow", c, r); else if (m < (d < 26 ? 0.09 : 0.072)) put(k < 0.55 ? "branch" : "pebble", c, r);
   }
-  return { cols, rows, tiles, objects, center, ridge };
+  return { tiles, objects, center, ridge, used };
 }

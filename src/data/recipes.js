@@ -11,6 +11,9 @@ const CROP = [0.9, 1.25, 1.5, 0.25];
 export const RECIPES = [
   // De mãos nuas ou junto ao fogo.
   r("toolStone", "Ferramentas de pedra", "artesao", "hand", 1.4, { wood: 2, stone: 2, fiber: 1 }, { toolStone: 1 }),
+  r("toolObsidian", "Ferramentas de obsidiana", "artesao", "hand", 1.6, { wood: 2, obsidian: 2, rope: 1 }, { toolObsidian: 1 }),
+  r("necklace", "Colar de conchas", "artesao", "hand", 1.2, { shell: 3, fiber: 2 }, { necklace: 1 }),
+  r("toolSky", "Ferramentas do céu", "ferreiro", "fire", 2.6, { skyiron: 3, wood: 3, fiber: 2 }, { toolSky: 1 }),
   r("rope", "Trançar corda", "artesao", "hand", 0.5, { fiber: 3 }, { rope: 1 }),
   r("bandage", "Curativos", "coletor", "hand", 0.5, { herb: 1, fiber: 1 }, { bandage: 2 }),
   r("basket", "Cesto", "artesao", "hand", 2, { fiber: 9, rope: 1 }, { basket: 1 }),
@@ -142,7 +145,14 @@ export const GATHER = {
   tin: { node: "tin", prof: "minerador", rate: 0.35, label: "minerando estanho" },
   iron: { node: "iron", prof: "minerador", rate: 0.5, label: "minerando ferro" },
   coal: { node: "coal", prof: "minerador", rate: 0.8, label: "minerando carvão" },
-  crystal: { node: "crystal", prof: "minerador", rate: 0.12, label: "minerando cristal" }
+  crystal: { node: "crystal", prof: "minerador", rate: 0.12, label: "minerando cristal" },
+  coconut: { node: "palm", prof: "coletor", rate: 1.3, label: "colhendo cocos" },
+  cactusfruit: { node: "cactus", prof: "coletor", rate: 1.2, label: "colhendo figos-da-índia" },
+  mushroom: { node: "mushroom", prof: "coletor", rate: 2, label: "colhendo cogumelos" },
+  honey: { node: "hive", prof: "coletor", rate: 0.9, label: "tirando mel" },
+  shell: { node: "shell", prof: "coletor", rate: 1.6, label: "catando conchas" },
+  obsidian: { node: "obsidian", prof: "minerador", rate: 0.6, label: "lascando obsidiana" },
+  skyiron: { node: "meteor", prof: "minerador", rate: 0.5, label: "quebrando a pedra do céu" }
 };
 
 // Preço de referência dos produtos = (insumos + trabalho) / quantidade, usando a receita mais barata.

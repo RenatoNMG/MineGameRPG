@@ -3,6 +3,7 @@
  * base: preço de referência das matérias-primas. O dos produtos é calculado em recipes.js
  *       a partir de insumos + trabalho, para nenhuma cadeia nascer sem sentido econômico.
  * food: rações por unidade (uma pessoa adulta come 1 por dia). spoil: fração perdida por dia.
+ * wild: só existe no mato ou nas terras distantes; o mercado não o fabrica nem encomenda.
  * want: bem que as pessoas compram para si; `days` é quanto dura e `joy` quanto alegra.
  */
 // use: equipamento carregado que ajuda quem o leva. carry: carga extra. k: multiplicador da atividade.
@@ -45,6 +46,14 @@ export const ITEMS = Object.fromEntries([
   item("dish", "Prato do chef", "food", "Alta cozinha.", { food: 1.2, spoil: 0.4 }),
   item("canned", "Conservas", "food", "Comida que quase não estraga.", { food: 0.65, spoil: 0 }),
 
+  item("coconut", "Coco", "food", "Água e polpa. Quase meia ração.", { base: 2.4, food: 0.45, spoil: 0.03, wild: 1 }),
+  item("cactusfruit", "Figo-da-índia", "food", "Doce, depois de tirar os espinhos.", { base: 2.2, food: 0.4, spoil: 0.08, wild: 1 }),
+  item("mushroom", "Cogumelos", "food", "Um quinto de ração. Nascem na sombra.", { base: 1.2, food: 0.22, spoil: 0.12, wild: 1 }),
+  item("honey", "Mel", "food", "Não estraga nunca. Vale o ferrão.", { base: 6, food: 0.6, spoil: 0, wild: 1 }),
+  item("shell", "Conchas", "raw", "Só a praia dá. Enfeitam e viram troca.", { base: 3.4, wild: 1 }),
+  item("obsidian", "Obsidiana", "raw", "Vidro que o vulcão cuspiu. Corta mais que pedra.", { base: 7, wild: 1 }),
+  item("skyiron", "Ferro do céu", "raw", "Caiu numa noite de fogo. Já veio puro.", { base: 26, wild: 1 }),
+
   item("rope", "Corda", "material", "Amarra, iça e segura."),
   item("leather", "Couro curtido", "material", "Não apodrece. Correias, foles e mochilas."),
   item("charcoal", "Carvão vegetal", "material", "Queima mais quente que a lenha."),
@@ -74,6 +83,8 @@ export const ITEMS = Object.fromEntries([
   item("electronics", "Eletrônicos", "material", "Cristal, cobre e engenho."),
 
   item("toolStone", "Ferramentas de pedra", "tool", "Produz 25% mais que mãos nuas. Corta árvores e quebra pedra.", { tool: 1.25, uses: 90 }),
+  item("toolObsidian", "Ferramentas de obsidiana", "tool", "Produz 45% mais que mãos nuas. Afiadas e quebradiças.", { tool: 1.45, uses: 110, wild: 1 }),
+  item("toolSky", "Ferramentas do céu", "tool", "Produz 70% mais que mãos nuas e abre o que a pedra não abre.", { tool: 1.7, uses: 420, wild: 1 }),
   item("toolCopper", "Ferramentas de cobre", "tool", "Produz 60% mais que mãos nuas.", { tool: 1.6, uses: 150 }),
   item("toolBronze", "Ferramentas de bronze", "tool", "Produz 80% mais que mãos nuas. Quebra o que o cobre não quebra.", { tool: 1.8, uses: 260 }),
   item("toolIron", "Ferramentas de ferro", "tool", "Dobra a produção.", { tool: 2, uses: 240 }),
@@ -93,6 +104,7 @@ export const ITEMS = Object.fromEntries([
   item("garment", "Roupas de tecido", "good", "Mais leves e bonitas.", { want: { slot: "clothes", days: 26, joy: 13 } }),
   item("pottery", "Cerâmica", "good", "Guarda água e comida em casa.", { want: { slot: "pottery", days: 28, joy: 6 } }),
   item("furniture", "Móveis", "good", "Conforto para a casa.", { want: { slot: "furniture", days: 60, joy: 9 } }),
+  item("necklace", "Colar de conchas", "good", "O melhor presente que a praia dá. Outros povos trocam muito por ele.", { wild: 1 }),
   item("medicine", "Remédios", "good", "Curam doentes.", { heal: 40 }),
   item("book", "Livros", "good", "Quem lê aprende mais depressa.", { want: { slot: "book", days: 50, joy: 7 } }),
   item("jewel", "Joias", "good", "Luxo de quem prosperou.", { want: { slot: "jewel", days: 90, joy: 8, rich: true } }),

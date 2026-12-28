@@ -37,7 +37,18 @@ export const BUILDINGS = Object.fromEntries([
   b("forestry", "Floresta de corte", "Campo", 4, 3, "Árvores plantadas para virar madeira.", { cost: { wood: 10, rope: 2 }, coin: 20, work: 12, jobs: 3, prof: "coletor", flat: true }),
   b("plotS", "Terreno pequeno", "Terreno", 9, 8, "Chão cercado para erguer parede por parede.", { cost: { wood: 6, rope: 1 }, coin: 4, work: 0, lot: true, flat: true }),
   b("plotM", "Terreno médio", "Terreno", 12, 10, "Espaço para uma oficina ou uma casa com vários cômodos.", { cost: { wood: 14, rope: 3 }, coin: 9, work: 0, lot: true, flat: true }),
-  b("plotL", "Terreno grande", "Terreno", 16, 13, "Para uma fábrica de verdade.", { cost: { plank: 24, rope: 6 }, coin: 18, work: 0, lot: true, flat: true })
+  b("plotL", "Terreno grande", "Terreno", 16, 13, "Para uma fábrica de verdade.", { cost: { plank: 24, rope: 6 }, coin: 18, work: 0, lot: true, flat: true }),
+
+  // Obras dos outros povos: Eldor ergue as suas peça por peça.
+  b("house", "Casa de toras", "Moradia", 3, 3, "Quatro pessoas e um fogão de barro.", { cost: { wood: 22, stone: 6 }, coin: 0, work: 16, clan: true }),
+  b("townhouse", "Sobrado", "Moradia", 3, 3, "Tijolo, dois andares e vidraças.", { cost: { brick: 28, plank: 16 }, coin: 0, work: 26, clan: true }),
+  b("apartment", "Prédio", "Moradia", 4, 3, "Doze pessoas, água encanada e luz.", { cost: { concrete: 50, steel: 10 }, coin: 0, work: 44, clan: true }),
+  b("workshop", "Oficina", "Produção", 3, 3, "Bancadas e ferramentas de todos.", { cost: { wood: 16, stone: 8 }, coin: 0, work: 16, clan: true }),
+  b("weaver", "Tecelagem", "Produção", 3, 3, "Teares e novelos.", { cost: { wood: 18, stone: 8 }, coin: 0, work: 18, clan: true }),
+  b("bakery", "Padaria", "Produção", 3, 3, "O pão sai de madrugada.", { cost: { stone: 20, wood: 12 }, coin: 0, work: 18, clan: true }),
+  b("smithy", "Ferraria", "Produção", 3, 3, "Fole, bigorna e fumaça.", { cost: { stone: 24, wood: 14 }, coin: 0, work: 22, clan: true }),
+  b("factory", "Fábrica", "Produção", 4, 3, "Vapor, correias e turnos.", { cost: { brick: 40, steel: 20 }, coin: 0, work: 40, clan: true }),
+  b("lab", "Laboratório", "Comunidade", 4, 3, "Aqui se pergunta antes de fazer.", { cost: { concrete: 40, glass: 30 }, coin: 0, work: 44, clan: true })
 ].map((x) => [x.id, x]));
 /** Imóveis de peças (b.lot) têm o tamanho do próprio terreno; os demais, o do tipo. */
 export const sizeOf = (b) => ({ w: b.w || BUILDINGS[b.type].w, h: b.h || BUILDINGS[b.type].h });

@@ -51,6 +51,16 @@ export class Mesh {
     for (let i = 0; i < rings; i++) for (let j = 0; j < segs; j++) { const a = at(i, j); const b = at(i + 1, j); const c = at(i + 1, j + 1); const d = at(i, j + 1); if (i % 2 === 0) { if (i < rings - 1) this.tri(b, c, d, color, null, o(b, c, d)); if (i > 0) this.tri(a, b, d, color, null, o(a, b, d)); } else { if (i < rings - 1) this.tri(a, b, c, color, null, o(a, b, c)); if (i > 0) this.tri(a, c, d, color, null, o(a, c, d)); } }
     return this;
   }
+  /** Forma lisa torneada: anéis [y, raio x, raio z, desvio x, desvio z] ligados com sombreado contínuo. `arc`: parte da volta, em voltas. */
+  loft(rings, color, segs = 10, from = 0, to = 1) {
+    const N = rings.map((q, i) => { const a = rings[Math.max(0, i - 1)]; const b = rings[Math.min(rings.length - 1, i + 1)]; const dy = b[0] - a[0]; const dr = (b[1] + b[2] - a[1] - a[2]) / 2; const l = Math.hypot(dy, dr) || 1; return [dy / l, -dr / l]; });
+    const k = typeof color === "string" ? hex(color) : color; const dir = Math.sign(rings[rings.length - 1][0] - rings[0][0]) || 1;
+    const put = (i, j) => { const [y, rx, rz, cx = 0, cz = 0] = rings[i]; const t = (from + ((to - from) * j) / segs) * Math.PI * 2; const c = Math.cos(t); const s = Math.sin(t); const [flat, up] = N[i]; let n = [(c * flat * dir * (rz + 0.01)) / Math.max(rx, rz, 0.01), up * dir, (s * flat * dir * (rx + 0.01)) / Math.max(rx, rz, 0.01)]; const l = Math.hypot(...n) || 1; n = n.map((q) => q / l); this.vert([cx + c * rx, y, cz + s * rz], n, k, (j / segs) * 1.6, -y / 32); };
+    for (let i = 0; i + 1 < rings.length; i++) for (let j = 0; j < segs; j++) { if (rings[i][1] > 0.01) { put(i, j); put(i, j + 1); put(i + 1, j); } if (rings[i + 1][1] > 0.01) { put(i, j + 1); put(i + 1, j + 1); put(i + 1, j); } }
+    return this;
+  }
+  /** Esfera lisa. */
+  ball(x, y, z, rx, ry, rz, color, rings = 6, segs = 10) { return this.loft(Array.from({ length: rings + 1 }, (_, i) => { const t = (i / rings) * Math.PI; const s = i === 0 || i === rings ? 0 : Math.sin(t); return [y - Math.cos(t) * ry, rx * s, rz * s, x, z]; }), color, segs); }
   /** Telhado de duas águas, com cumeeira ao longo de x e beiral `e`. */
   gable(x, y, z, w, d, h, color, e = 5, side = null) {
     const x0 = x - e; const x1 = x + w + e; const m = z + d / 2; const k = h / (d / 2); const low = y - e * k; const z0 = z - e; const z1 = z + d + e; const t = 3;

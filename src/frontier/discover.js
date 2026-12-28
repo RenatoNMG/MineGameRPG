@@ -19,7 +19,7 @@ export function lived(s, key) {
 }
 const based = (s, d) => d.req.every((q) => q.split("|").some((id) => s.techs.has(id)));
 export const steps = (s, d) => Object.entries(d.how).map(([key, of]) => ({ key, of, n: Math.min(of, lived(s, key)), ok: lived(s, key) >= of - 1e-6 }));
-export function stateOf(s, d) { if (s.techs.has(d.id)) return "known"; if (!based(s, d)) return "hidden"; return steps(s, d).every((x) => x.ok) ? "idea" : "clue"; }
+export function stateOf(s, d) { if (s.techs.has(d.id)) return "known"; if (!based(s, d)) return "hidden"; return s.taught[d.id] || steps(s, d).every((x) => x.ok) ? "idea" : "clue"; }
 /** O que falta, dito sem entregar o segredo: um achado perdido só aponta para um lugar já conhecido. */
 export function hint(s, step) {
   const [k, id] = step.key.split(":"); if (k !== "find") return howText(step.key, step.of); if (step.ok) return FINDS[id];

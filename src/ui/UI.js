@@ -8,6 +8,7 @@ import { isFire, burning } from "../frontier/fire.js";
 import { bindCharts } from "./charts.js";
 import { COMMANDS } from "./commands.js";
 import { PadNav } from "./PadNav.js";
+import { clanDef } from "../data/clans.js";
 import { readSave } from "../core/Save.js";
 import * as self from "./panels/self.js";
 import * as economy from "./panels/economy.js";
@@ -15,6 +16,11 @@ import * as world from "./panels/world.js";
 import { ownCard, fireCard, placeAncient, traderCard } from "./panels/places.js";
 import { tech, foundText } from "./panels/knowledge.js";
 import { people, personCard } from "./panels/team.js";
+import { feats } from "./panels/feats.js";
+import { goalNow } from "../frontier/wonders.js";
+import { ITEMS } from "../data/items.js";
+import { clans, clanCard, folkCard } from "./panels/clans.js";
+import { greet } from "../play/folkActions.js";
 import { furnitureCard, toolsBar } from "./panels/property.js";
 import { placeCard } from "./panels/cityPlaces.js";
 import { company } from "./panels/company.js";
@@ -24,11 +30,11 @@ import { jobs, property, classes } from "./panels/work.js";
 /** O último campo diz quando o painel aparece: a tela cresce junto com o que existe no mundo. */
 export const PANELS = [
   ["you", "Personagem", "H", "clothes", self.you], ["bag", "Mochila", "I", "basket", self.bag], ["craft", "Fabricar", "C", "toolStone", self.craft], ["build", "Construir", "B", "plank", economy.build], ["tech", "Descobertas", "T", "book", tech],
-  ["people", "Gente", "O", "garment", people], ["market", "Comércio", "K", "berry", economy.market, (s) => s.deeds["met:trader"] || s.market.fixed], ["property", "Imóveis", "L", "brick", property, (s) => s.settled], ["company", "Empresas", "V", "machine", company, (s) => s.techs.has("currency")],
-  ["jobs", "Ofícios", "J", "toolIron", (g, ui) => (g.s.settled ? jobs : self.jobs)(g, ui)], ["finance", "Finanças", "F", "jewel", economy.finance, (s) => s.deeds["met:trader"] || s.market.fixed], ["society", "Povoado", "G", "suit", classes, (s) => s.settled], ["history", "História", "", "paper", economy.history, (s) => s.day > 1], ["map", "Mapa", "M", "crystal", world.map]
+  ["people", "Gente", "O", "garment", people], ["clans", "Povos", "U", "necklace", clans, (s) => s.deeds.clans], ["market", "Comércio", "K", "berry", economy.market, (s) => s.deeds["met:trader"] || s.market.fixed], ["property", "Imóveis", "L", "brick", property, (s) => s.settled], ["company", "Empresas", "V", "machine", company, (s) => s.techs.has("currency")],
+  ["jobs", "Ofícios", "J", "toolIron", (g, ui) => (g.s.settled ? jobs : self.jobs)(g, ui)], ["finance", "Finanças", "F", "jewel", economy.finance, (s) => s.deeds["met:trader"] || s.market.fixed], ["society", "Povoado", "G", "suit", classes, (s) => s.settled], ["feats", "Feitos", "Y", "jewel", feats], ["history", "História", "", "paper", economy.history, (s) => s.day > 1], ["map", "Mapa", "M", "crystal", world.map]
 ];
-const CONTROLS = [["W A S D", "andar"], ["Espaço, E ou clique", "coletar, falar, usar"], ["R", "comer"], ["1 2 3 e P", "velocidade e pausa"], ["Arrastar o mouse", "girar a câmera"], ["Z", "câmera de trás ou de cima"], ["Q", "câmera para as costas"], ["Roda do mouse", "aproximar ou afastar"], ["Shift", "correr"], ["I C K F", "mochila, fabricar, mercado, finanças"], ["B T O M", "construir, descobertas, gente, mapa"], ["J L V G", "ofícios, imóveis, empresas, povoado"], ["N", "som"], ["Controle", "A agir, X comer, Y mochila, RT correr, analógico direito gira a câmera, LB e RB tempo, Start menu"]];
-const LOCKED = { market: "Você ainda não conhece ninguém com quem negociar.", property: "Ainda não há povoado: a terra é de quem chega.", company: "Sem moeda corrente não há empresa.", finance: "Você ainda não tem o que contar.", society: "Ainda não há povoado.", history: "A história mal começou." };
+const CONTROLS = [["W A S D", "andar"], ["Espaço, E ou clique", "coletar, falar, usar"], ["R", "comer"], ["1 2 3 e P", "velocidade e pausa"], ["Arrastar o mouse", "girar a câmera"], ["Z", "câmera de trás ou de cima"], ["Q", "câmera para as costas"], ["Roda do mouse", "aproximar ou afastar"], ["Shift", "correr"], ["I C K F", "mochila, fabricar, mercado, finanças"], ["B T O M", "construir, descobertas, gente, mapa"], ["U Y", "outros povos, feitos"], ["J L V G", "ofícios, imóveis, empresas, povoado"], ["N", "som"], ["Controle", "A agir, X comer, Y mochila, RT correr, analógico direito gira a câmera, LB e RB tempo, Start menu"]];
+const LOCKED = { market: "Você ainda não conhece ninguém com quem negociar.", property: "Ainda não há povoado: a terra é de quem chega.", company: "Sem moeda corrente não há empresa.", finance: "Você ainda não tem o que contar.", society: "Ainda não há povoado.", clans: "Você ainda não conheceu outro povo.", history: "A história mal começou." };
 const controls = () => `<dl class="controls">${CONTROLS.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
 
 export class UI {
@@ -99,7 +105,8 @@ export class UI {
   closePanels() { this.shelf(false); this.tab = null; this.card = null; this.armed = null; this.$("book").hidden = true; this.$("dialog").hidden = true; this.dirty = true; }
   escape() { if (this.tab || this.card || this.drawer) this.closePanels(); else if (this.modal === "pause") this.resume(); else if (!this.modal) this.pause(); }
 
-  person(p, near = true) { if (near) this.game.act.talk(p); this.taskKind = null; this.show(() => personCard(this.game, p, this)); }
+  clan(c) { this.show(() => clanCard(this.game, c)); }
+  person(p, near = true) { if (this.game.s.folk.includes(p)) { if (near) greet(this.game, p); this.show(() => folkCard(this.game, p) || (this.game.s.people.includes(p) ? personCard(this.game, p, this) : null)); return; } if (near) this.game.act.talk(p); this.taskKind = null; this.show(() => personCard(this.game, p, this)); }
   building(b) {
     const { s } = this.game; const kind = () => (isFire(b) ? fireCard : b.owner === s.youId && !b.biz && !b.site && !(s.isPublic(b) && b.done) ? ownCard : placeCard); this.show(() => (s.buildings.includes(b) ? kind()(this.game, b) : null));
   }
@@ -169,7 +176,7 @@ export class UI {
     const idle = s.people.filter((p) => p.boss === you.id && (!p.task || p.why)); if (idle.length) tips.push(idle.length === 1 ? `${idle[0].name} ${idle[0].task ? `parou: ${idle[0].why}` : "espera uma tarefa"}.` : `${idle.length} ajudantes estão parados.`);
     if (you.parcel) { const h = you.parcel.until - s.t; tips.push(h > 0 ? `Pacote para ${s.nameOf(s.building(you.parcel.to))}: ${num(h, 1)} h.` : "O pacote está atrasado."); }
     if (this.waiting) tips.push("Conecte um controle para o jogador 2.");
-    this.html("tracker", tips.slice(0, this.touching && !this.wide ? 1 : 4).map((t) => `<div class="tip">${t}</div>`).join("") + near(s, this.touching && !this.wide ? 1 : 2).map((q) => `<div><span>${q.state === "idea" ? `Ideia: ${q.d.name}. Abra Descobertas e experimente.` : `Pista: ${q.d.name}`}</span>${q.state === "idea" ? "" : meter(q.k)}</div>`).join(""));
+    const goal = goalNow(s); this.html("tracker", (goal ? `<div class="goal"><b>${goal.text}</b><span>${goal.of > 1 ? `${num(Math.floor(goal.n))}/${goal.of} ` : ""}${Object.entries(goal.prize).map(([id, n]) => `${icon(id)}${n}`).join(" ")}</span>${goal.of > 1 ? meter(goal.n / goal.of) : ""}</div>` : "") + tips.slice(0, this.touching && !this.wide ? 1 : 4).map((t) => `<div class="tip">${t}</div>`).join("") + near(s, this.touching && !this.wide ? 1 : 2).map((q) => `<div><span>${q.state === "idea" ? `Ideia: ${q.d.name}. Abra Descobertas e experimente.` : `Pista: ${q.d.name}`}</span>${q.state === "idea" ? "" : meter(q.k)}</div>`).join(""));
   }
 
   prompt() {
@@ -186,6 +193,7 @@ export class UI {
   }
 
   drawMap(ctx, w, h, span) {
+    if (this.game.mapOld) { this.game.mapOld = false; this.game.renderer.refreshMinimap(this.game.s); }
     const { s, renderer: r } = this.game; const { world: map } = s; const you = s.you;
     const k = span ? w / span : Math.min(w / map.cols, h / map.rows);
     const cx = span ? clamp(you.x / TILE, w / k / 2, map.cols - w / k / 2) : map.cols / 2; const cy = span ? clamp(you.y / TILE, h / k / 2, map.rows - h / k / 2) : map.rows / 2;
@@ -195,13 +203,16 @@ export class UI {
     const dot = (o, c, q) => { ctx.fillStyle = "#15120f"; ctx.fillRect(px(o.x) - q - 1, py(o.y) - q - 1, q * 2 + 2, q * 2 + 2); ctx.fillStyle = c; ctx.fillRect(px(o.x) - q, py(o.y) - q, q * 2, q * 2); };
     for (const b of s.fires) if (burning(b)) dot({ x: (b.c + 0.5) * TILE, y: (b.r + 0.5) * TILE }, "#ff9d4a", 2); if (s.trader) dot(s.trader, "#c98ae0", 2);
     for (const q of PLACES) if (s.known[q.id]) { const left = stageOf(s, q.id); dot({ x: (q.c + 0.5) * TILE, y: q.r * TILE }, s.known[q.id] === 1 ? "#8f8a94" : left ? "#ffd23f" : "#6d675c", span ? 2 : 3); }
-    for (const p of s.people) if (!p.you && seenAt(s, Math.floor(p.x / TILE), Math.floor(p.y / TILE))) { ctx.fillStyle = "#f4ead0"; ctx.fillRect(px(p.x) - 1, py(p.y) - 1, 2, 2); }
+    for (const f of s.falls) dot(f, "#ff7a3c", span ? 3 : 4); if (s.pet) dot(s.pet, "#d9a05b", 1);
+    for (const c of s.clans) if (c.met) dot({ x: (c.c + 0.5) * TILE, y: (c.r + 0.5) * TILE }, clanDef[c.id].color, span ? 3 : 4);
+    for (const p of s.everyone) if (!p.you && seenAt(s, Math.floor(p.x / TILE), Math.floor(p.y / TILE))) { ctx.fillStyle = "#f4ead0"; ctx.fillRect(px(p.x) - 1, py(p.y) - 1, 2, 2); }
     const m = s.building(you.mark); if (m) dot({ x: (m.c + 2) * TILE, y: (m.r + 2) * TILE }, "#ffd23f", span ? 3 : 4);
     for (const p of s.people) if (p.you && p !== you && !p.away) dot(p, "#7fd0ff", 2);
     // Você é uma seta: aponta para onde a câmera olha, ou para onde você está virado.
     const way = this.game.chase ? this.game.camera.yaw : { down: 0, up: Math.PI, left: -Math.PI / 2, right: Math.PI / 2 }[you.dir]; const q = span ? 1 : 1.5; ctx.save(); ctx.translate(px(you.x), py(you.y)); ctx.rotate(Math.PI - way); ctx.beginPath(); ctx.moveTo(0, -6 * q); ctx.lineTo(4.5 * q, 5 * q); ctx.lineTo(0, 2.5 * q); ctx.lineTo(-4.5 * q, 5 * q); ctx.closePath(); ctx.lineWidth = 2; ctx.strokeStyle = "#15120f"; ctx.stroke(); ctx.fillStyle = "#fff"; ctx.fill(); ctx.restore();
   }
 
+  reward(q) { this.toast(`Feito! Você ganhou ${Object.entries(q.prize).map(([id, n]) => `${n} de ${ITEMS[id].name.toLowerCase()}`).join(" e ")}.`); this.dirty = true; }
   toast(text) {
     const box = this.$("toasts");
     if (box.lastElementChild?.textContent === text) return;
@@ -228,7 +239,7 @@ export class UI {
   create() { const f = new FormData(this.$("new")); const g = this.game.game; g.erase(); g.start(false, { name: (f.get("name") || "").trim() || "Kael", sex: f.get("sex") }); }
   load(d) { this.game.game.start(true, {}, d.two ? true : null); }
   begin() { this.menus(); this.$("toasts").innerHTML = ""; this.deviceChanged(); this.root.classList.remove("in-title"); this.modal = null; this.heir = false; this.queue = []; this.$("overlay").innerHTML = ""; this.last = {}; this.closePanels(); }
-  intro() { this.message(`Você é ${this.game.s.you.name}`, "Você acorda sozinho, sem casa, sem ferramentas e sem nada no bolso. Há galhos e pedras soltas pelo chão, frutas nos arbustos e um rio por perto. Junte um pouco de tudo: as ideias vêm do que passa pelas suas mãos, e aparecem em Descobertas. Antes da noite, tenha um fogo."); }
+  intro() { this.message(`Você é ${this.game.s.you.name}`, "Você acorda sozinho, sem casa, sem ferramentas e sem nada no bolso. Há galhos e pedras soltas pelo chão, frutas nos arbustos e um rio por perto. Junte um pouco de tudo: as ideias vêm do que passa pelas suas mãos, e aparecem em Descobertas. Siga a meta no canto da tela: cada uma dá um prêmio. Um velho anda por perto e sabe muita coisa. E antes da noite, tenha um fogo."); }
   pause() { this.closePanels(); this.screen("pause", `<h2>Pausa</h2><div class="row"><button class="primary" data-menu="resume">Continuar</button><button data-menu="keep">Salvar</button>${this.game.renderer.is3d ? `<button data-menu="flip">Câmera ${this.game.camera.behind ? "de cima" : "de trás"}</button>` : ""}<button data-menu="sound">${this.game.audio.muted ? "Ligar" : "Desligar"} som</button>${this.game.game.seats.length > 1 ? `<button data-menu="part">Tirar o jogador 2</button>` : `<button data-menu="pair">Jogar em 2</button>`}<button data-menu="leave">Salvar e sair</button></div><p class="hint">O jogo também salva sozinho a cada 45 segundos e quando você dorme.</p>${controls()}`); }
   pair() { this.screen("pause", `<h2>Jogar em dois</h2><p class="lead">A tela se divide. O jogador 2 usa um controle; com dois controles, cada um fica com o seu. Personagem, mochila, casa e dinheiro são separados; o mundo e as descobertas são os mesmos.</p>${this.game.game.second ? "" : this.form("pair", "Mira", "f")}<div class="row"><button class="primary" data-menu="joinTwo">Entrar</button><button data-menu="pause">Voltar</button></div>`); }
   joinTwo() { const f = this.$("new") && new FormData(this.$("new")); const g = this.game.game; this.resume(); g.join(f ? { name: (f.get("name") || "").trim() || "Mira", sex: f.get("sex") } : {}); }

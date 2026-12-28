@@ -48,6 +48,7 @@ export class Terrain {
       const key = `g:${x}:${y}`; if (this.stale.has(key)) { this.e.drop(key); this.stale.delete(key); } this.keys.add(key);
       this.e.batch(key, () => this.block(x, y)).push(m, 1, 1, 1, 1, 0, 0, 0);
     }
+    if (v.y1 > w.height - 400) this.e.batch("sea", () => { const g = new Mesh(); g.pat("spots").box(-4000, -8, 0, 8000, 1.6, 4000, "#2f6c90"); return g.done(); }).push(pose(w.width / 2, 0, w.height), 1, 1, 1, 1, 0, 0, 0);
     this.e.batch("beyond", () => { const g = new Mesh(); g.pat("leaf").box(-4000, -14, -4000, 8000, 1, 8000, "#9fb09a"); return g.done(); }).push(pose(w.width / 2, 0, w.height / 2), ...[[0.42, 0.55, 0.36], [0.36, 0.5, 0.34], [0.6, 0.5, 0.3], [0.95, 1, 1.02]][this.season], 1, 0, 0, 0);
   }
   block(bx, by) {

@@ -24,11 +24,14 @@ import { siteDaily } from "../city/Homes.js";
 import { FrontierMarket, traderDaily } from "./market.js";
 import { burnFires, chillOf } from "./fire.js";
 import { ponder } from "./discover.js";
-import { fogSize, look, mendBridge } from "./explore.js";
+import { fogSize, look, mendBridge, CHUNK } from "./explore.js";
+import { OLD_COLS } from "../world/World.js";
 import { wire, flowEnergy, force, hasForce, electric, runAuto, runLinks, wearOut } from "./energy.js";
 import { spoilStores, allBags, takeFrom } from "./stores.js";
 import { arrivals, payTeam, provide, openLots, migrate, forage, larderOf, wildFood } from "./settle.js";
 import { doTask } from "./tasks.js";
+import { stepFolk, seedFolk, packFolk } from "./clans.js";
+import { stepWonders, seedWonders, restoreFalls, packFalls, packPet, catchUp } from "./wonders.js";
 import { homestead, openStall, commons, gatherFor, ease, ownSite } from "./homestead.js";
 
 /*
@@ -36,14 +39,19 @@ import { homestead, openStall, commons, gatherFor, ease, ownSite } from "./homes
  * Herda de City empresas, casas, comércio e classes; aqui entram fogo, descobertas, ajudantes, energia e povoamento.
  * O dia: 5h planos · 17h entregas · 20h diárias da equipe · 20h30 caixa das empresas · 0h moradia, humor e chegadas.
  */
-const STATE = ["deeds", "finds", "sites", "known", "ideas", "diary", "regions", "links", "trader", "nextTrader", "hearth", "founder", "managed", "wageAvg"];
+const STATE = ["deeds", "finds", "sites", "known", "ideas", "diary", "regions", "links", "trader", "nextTrader", "hearth", "founder", "managed", "wageAvg", "clans", "outposts", "taught", "nextFall", "nextEvent", "event", "goal", "feats"];
 export class Frontier extends City {
   constructor(world, o) {
     super(world, o); this.frontier = true; this.wageAvg = 1.4;
-    this.deeds = {}; this.finds = {}; this.sites = {}; this.known = {}; this.ideas = {}; this.diary = []; this.regions = {}; this.links = []; this.trader = null; this.nextTrader = 0; this.hearth = null; this.managed = {}; this.fires = []; this.nets = null; this.netOf = new Map();
+    this.deeds = {}; this.finds = {}; this.sites = {}; this.known = {}; this.ideas = {}; this.diary = []; this.regions = {}; this.links = []; this.trader = null; this.nextTrader = 0; this.hearth = null; this.managed = {}; this.fires = []; this.camps = []; this.clans = []; this.folk = []; this.outposts = []; this.taught = {}; this.pet = null; this.falls = []; this.event = null; this.goal = 0; this.feats = {}; this.nets = null; this.netOf = new Map();
     const z = fogSize(world); this.seen = new Uint8Array(z.w * z.h);
   }
   makeMarket(saved) { return new FrontierMarket(this, saved); }
+
+  /** Todos os que se veem no mundo: os de Eldor e os outros povos. */
+  get everyone() { return [...this.people, ...this.folk]; }
+  person(id) { const p = super.person(id); if (p || id == null || id === "town") return p; const q = this.folk.find((x) => x.id === id) || null; if (q) this.byId.set(id, q); return q; }
+  building(id) { return super.building(id) || (id == null ? null : this.outposts.find((b) => b.id === id) || null); }
 
   /* ---------- Números ---------- */
   get unit() { return Math.max(6, this.wageAvg * 8); }
@@ -68,7 +76,7 @@ export class Frontier extends City {
   knowsFurn(type) { return knowsKey(this, "f", type); }
   knowsBuild(type) { return knowsKey(this, "b", type); }
   knowsMat(kind, i) { return knowsKey(this, kind, i); }
-  canMake(id) { const g = GATHER[id]; if (g) { const o = OBJECTS[g.node]; return !o.tech || this.techs.has(o.tech); } return id === "hide" || RECIPES.some((r) => r.out[id] && this.knows(r)); }
+  canMake(id) { if (ITEMS[id].wild) return false; const g = GATHER[id]; if (g) { const o = OBJECTS[g.node]; return !o.tech || this.techs.has(o.tech); } return id === "hide" || RECIPES.some((r) => r.out[id] && this.knows(r)); }
   /** Troca peças que ninguém sabe fazer pelas melhores conhecidas; null quando falta algo sem substituto. */
   adapt(list, lot = null) {
     const best = (kind, i, all) => { if (this.knowsMat(kind, i)) return i; let b = 1; for (let k = 1; k < all.length; k++) if (this.knowsMat(kind, k) && all[k].tier <= all[i].tier && all[k].tier >= all[b].tier) b = k; return b; }; const out = []; const swap = { bed1: "mat", bed2: "bed1", bedD: "bed2", bedL: "bed2", stove1: "stove0", stove2: "stove0", shower: "basin", bath: "basin", showcase: "shelf", cooler: "shelf", oven: "kiln", forge: "forge0", loom: "loom0", saw: "bench", press: "forge", furnace: "forge", bench: "bench0" };
@@ -95,7 +103,7 @@ export class Frontier extends City {
     if (passed(17)) for (const b of this.firms()) sellOut(this, b);
     if (passed(20)) payTeam(this);
     if (passed(20.5)) for (const b of [...this.buildings]) if (b.biz || b.workers.length) closeDay(this, b);
-    this.trade.tick(); if (dayOf(this.t) > dayOf(before)) this.daily();
+    stepFolk(this, h, dayOf(this.t) > dayOf(before)); stepWonders(this, h); this.trade.tick(); if (dayOf(this.t) > dayOf(before)) this.daily();
   }
   morning() {
     this.planned = {}; this.claimed.clear(); this.world.regrow(this.t); this.shopList = null; wire(this);
@@ -120,7 +128,7 @@ export class Frontier extends City {
   feedSite(b, goods) { if (gatherFor(b, goods)) return; const o = this.person(b.site?.payer ?? b.owner); if (!o?.you) return; const bags = allBags(this, o.id); for (const [id, q] of Object.entries(goods)) { const n = q - (b.stock[id] || 0); if (n > 0) b.stock[id] = (b.stock[id] || 0) + takeFrom(bags, id, n); } }
   force(b, o, h) { return force(this, b, o, h); }
   wearOut(b, o, h) { wearOut(this, b, o, h); }
-  powered(b) { return !!b && electric(this, b); }
+  powered(b) { return !!b && (b.clan ? this.clans.find((c) => c.id === b.clan)?.techs.includes("electricity") : electric(this, b)); }
   fireOut(b) { const o = this.person(b.owner); if (o?.you) this.emit("note", { p: o, text: "O fogo apagou. Traga lenha para reacender." }); }
 
   /* ---------- Governo de aldeia ---------- */
@@ -166,14 +174,14 @@ export class Frontier extends City {
   found({ name = "Kael", sex = "m" } = {}) {
     const { center: c } = this.world; const at = this.world.freeSpot((c.c + 0.5) * TILE, (c.r + 1) * TILE);
     const you = createPerson(this, { you: true, name, sex, family: "de Eldor", age: 18, adult: true, trait: "engenhoso", dream: "coletor", xp: {}, money: 0, inv: {}, cls: 0, food: 70, rest: 85, hyg: 70, fun: 60, look: { hair: "#59402f", skin: "#e0b184", cloth: 0, long: sex === "f" }, ...at });
-    this.people.push(you); this.youId = you.id; this.founder = you.id; this.gov.cash = 0; this.t = 7; this.events = []; look(this, c.c, c.r, 2);
+    this.people.push(you); this.youId = you.id; this.founder = you.id; this.gov.cash = 0; this.t = 7; this.events = []; look(this, c.c, c.r, 2); seedFolk(this); seedWonders(this);
   }
   serialize() {
-    return { ...super.serialize(), ...Object.fromEntries(STATE.map((k) => [k, this[k]])), seen: Array.from(this.seen).join("") };
+    return { ...super.serialize(), ...Object.fromEntries(STATE.map((k) => [k, this[k]])), seen: Array.from(this.seen).join(""), folk: packFolk(this.folk), pet: packPet(this.pet), falls: packFalls(this) };
   }
   static restore(world, d, on) {
-    const { seen, ...rest } = d; const s = super.restore(world, rest, on); s.seen = Uint8Array.from(seen, Number); if ((s.sites.bridge || 0) > 1) mendBridge(s); s.fieldK = null; s.nets = null;
+    const { seen, ...rest } = d; const s = super.restore(world, rest, on); const z = fogSize(world); const w0 = Math.ceil(OLD_COLS / CHUNK); if (seen.length === z.w * z.h) s.seen = Uint8Array.from(seen, Number); else for (let i = 0; i < seen.length; i++) if (seen[i] === "1") s.seen[Math.floor(i / w0) * z.w + (i % w0)] = 1; if ((s.sites.bridge || 0) > 1) mendBridge(s); s.fieldK = null; s.nets = null;
     for (const b of s.buildings) if (!b.lot) { b.furn = []; b.rooms = []; } for (const p of s.people) { p.going = p.spotAt = null; p.sellGo = false; }
-    s.fires = s.buildings.filter((b) => BUILDINGS[b.type].fire && b.done); const h = s.building(s.hearth); if (h) s.setHearth(h); wire(s); return s;
+    s.fires = s.buildings.filter((b) => BUILDINGS[b.type].fire && b.done); const h = s.building(s.hearth); if (h) s.setHearth(h); wire(s); for (const b of s.outposts) world.place(b); if (!s.clans.length) seedFolk(s); s.camps = s.outposts.filter((b) => b.fuel > 0); restoreFalls(s); if (!s.pet) { seedWonders(s); catchUp(s); } return s;
   }
 }

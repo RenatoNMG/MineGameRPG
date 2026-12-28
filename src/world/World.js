@@ -2,13 +2,16 @@ import { TILE } from "../core/util.js";
 import { OBJECTS } from "../data/objects.js";
 import { BUILDINGS, sizeOf } from "../data/buildings.js";
 import { Structure } from "./Structure.js";
-import { T, isSolidTile } from "./tiles.js";
+import { T, isSolidTile, isGround } from "./tiles.js";
 import { PathFinder } from "./Path.js";
 
 /*
  * WORLD — o terreno: tiles, recursos naturais, colisão e caminhos.
  * Não conhece economia. As construções entram aqui só como obstáculo e lugar.
  */
+const BIN = 8 * TILE; // Lado da gaveta que agrupa objetos vizinhos: buscas locais não olham o mapa inteiro.
+/** Largura do mundo nos jogos salvos antes de o mapa crescer. */
+export const OLD_COLS = 176;
 export class World {
   constructor(map) {
     this.cols = map.cols;
@@ -20,7 +23,7 @@ export class World {
     this.clear = 0; // Raio livre em volta da fogueira principal; só vale depois que ela existe.
     this.ridge = map.ridge;
     this.lots = map.lots || []; this.yards = map.yards || [];
-    this.objects = [];
+    this.objects = []; this.bins = new Map(); this.binW = Math.ceil(this.width / BIN) + 1;
     this.nodes = {};
     this.grid = new Map();
     this.solid = new Uint8Array(this.cols * this.rows);
@@ -32,7 +35,8 @@ export class World {
     this.dirtyTiles = [];
     this.st = new Structure(this);
     for (let k = 0; k < this.solid.length; k++) this.solid[k] = isSolidTile(this.tiles[k]) ? 1 : 0;
-    for (const o of map.objects) this.add(o.type, o.x, o.y, o);
+    this.home = map.home ?? this.ridge.length;
+    for (const o of map.objects) if (o.skip) this.nextId++; else this.add(o.type, o.x, o.y, o);
     this.finder = new PathFinder(this);
   }
 
@@ -59,8 +63,8 @@ export class World {
     return o;
   }
   insert(o) {
-    this.objects.push(o);
-    if (o.def.item) (this.nodes[o.type] ||= []).push(o);
+    this.objects.push(o); const q = this.binOf(o); if (!this.bins.has(q)) this.bins.set(q, []); this.bins.get(q).push(o);
+    if (o.def.item || o.def.loot) (this.nodes[o.type] ||= []).push(o);
     this.index(o);
   }
   remove(o) {
@@ -73,8 +77,14 @@ export class World {
     o.cells = [];
     const i = this.objects.indexOf(o);
     if (i >= 0) this.objects.splice(i, 1);
+    const q = this.bins.get(this.binOf(o)); if (q?.includes(o)) q.splice(q.indexOf(o), 1);
     const n = this.nodes[o.type];
     if (n?.includes(o)) n.splice(n.indexOf(o), 1);
+  }
+  binOf(o) { return Math.floor(o.y / BIN) * this.binW + Math.floor(o.x / BIN); }
+  /** Visita os objetos de um retângulo do mundo, em pixels. */
+  within(x0, y0, x1, y1, visit) {
+    for (let r = Math.max(0, Math.floor(y0 / BIN)); r <= Math.floor(y1 / BIN); r++) for (let c = Math.max(0, Math.floor(x0 / BIN)); c <= Math.min(this.binW - 1, Math.floor(x1 / BIN)); c++) for (const o of this.bins.get(r * this.binW + c) || []) if (o.x >= x0 && o.x <= x1 && o.y >= y0 && o.y <= y1) visit(o);
   }
   box(o) {
     if (o.b) {
@@ -104,10 +114,11 @@ export class World {
   nearestNode(type, x, y, skip = null, max = 1500) {
     let best = null;
     let bd = max;
-    for (const o of this.nodes[type] || []) {
-      if (skip?.has(o.id)) continue;
-      const d = Math.hypot(o.x - x, o.y - y);
-      if (d < bd) { bd = d; best = o; }
+    if (!this.nodes[type]?.length) return null; const c0 = Math.floor(x / BIN); const r0 = Math.floor(y / BIN);
+    // Anéis de gavetas: para quando nada mais longe pode ganhar do que já se achou.
+    for (let k = 0; (k - 1) * BIN < bd; k++) for (let r = r0 - k; r <= r0 + k; r++) for (let c = c0 - k; c <= c0 + k; c += r === r0 - k || r === r0 + k || !k ? 1 : k * 2) {
+      if (c < 0 || c >= this.binW) continue; const list = this.bins.get(r * this.binW + c); if (!list) continue;
+      for (const o of list) { if (o.type !== type || skip?.has(o.id)) continue; const d = Math.hypot(o.x - x, o.y - y); if (d < bd) { bd = d; best = o; } }
     }
     return best;
   }
@@ -156,7 +167,7 @@ export class World {
     const d = { ...BUILDINGS[b.type], ...sizeOf(b) };
     for (let y = b.r; y < b.r + d.h; y++) for (let x = b.c; x < b.c + d.w; x++) this.taken[y * this.cols + x] = 1;
     const area = { x: b.c * TILE - 4, y: b.r * TILE, w: d.w * TILE + 8, h: d.h * TILE + 10 };
-    for (const o of [...this.objects]) if (o.def.item && o.x > area.x && o.x < area.x + area.w && o.y - 6 > area.y && o.y - 6 < area.y + area.h) { this.remove(o); this.gone.push({ o, at: -1 }); }
+    for (const o of [...this.objects]) if ((o.def.item || o.def.loot) && o.x > area.x && o.x < area.x + area.w && o.y - 6 > area.y && o.y - 6 < area.y + area.h) { this.remove(o); this.gone.push({ o, at: -1 }); }
     if (b.lot) return null; // Imóvel feito de peças: as paredes é que ocupam o lugar.
     const obj = this.add("building", (b.c + d.w / 2) * TILE, d.flat ? b.r * TILE + 8 : (b.r + d.h) * TILE - 4, { b });
     return obj;
@@ -173,7 +184,7 @@ export class World {
   /** Procura lugar em espiral a partir do centro (ou da serra, para minas). */
   findSite(type, rnd = Math.random) {
     const d = BUILDINGS[type];
-    const from = d.near === "ridge" ? this.ridge[Math.floor(rnd() * this.ridge.length)] : this.center;
+    const from = d.near === "ridge" ? this.ridge[Math.floor(rnd() * this.home)] : this.center;
     const min = d.near ? 0 : d.group === "Campo" ? 11 : 5;
     for (let rad = min; rad < 40; rad += 1) {
       const start = rnd() * 6.28;
@@ -228,14 +239,16 @@ export class World {
   tread(k) {
     if ((this.traffic[k] += 1) < 46) return;
     this.traffic[k] = 0;
-    if (this.tiles[k] < T.PATH && !this.taken[k]) this.setTile(k % this.cols, Math.floor(k / this.cols), T.PATH);
+    if (isGround(this.tiles[k]) && !this.taken[k]) this.setTile(k % this.cols, Math.floor(k / this.cols), T.PATH);
   }
   fadeTraffic() { for (let i = 0; i < this.traffic.length; i++) this.traffic[i] *= 0.86; }
 
-  serialize() { return { changed: this.changed, gone: this.gone.map(({ o, at }) => [o.id, Math.round(at)]), st: this.st.serialize() }; }
+  serialize() { return { cols: this.cols, changed: this.changed, gone: this.gone.map(({ o, at }) => [o.id, Math.round(at)]), st: this.st.serialize() }; }
   restore(s) {
-    for (const [k, t] of Object.entries(s.changed)) { this.tiles[k] = t; this.changed[k] = t; }
-    this.st.restore(s.st);
+    // Jogos salvos antes de o mapa crescer contam os tiles pela largura antiga.
+    const cols = s.cols || OLD_COLS; const at = (k) => (cols === this.cols ? +k : Math.floor(k / cols) * this.cols + (k % cols));
+    for (const [k, t] of Object.entries(s.changed)) { this.tiles[at(k)] = t; this.changed[at(k)] = t; this.fix(at(k)); }
+    this.st.restore(cols === this.cols || !s.st ? s.st : { ...s.st, cells: s.st.cells.map((v, i) => (i % 3 ? v : at(v))) });
     const byId = new Map(this.objects.map((o) => [o.id, o]));
     for (const [id, at] of s.gone) { const o = byId.get(id); if (o) { this.remove(o); this.gone.push({ o, at }); } }
   }

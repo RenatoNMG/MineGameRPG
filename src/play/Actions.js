@@ -1,3 +1,5 @@
+import { pet } from "./folkActions.js";
+import { petHelps } from "../frontier/wonders.js";
 import { TILE, clamp } from "../core/util.js";
 import { GATHER } from "../data/recipes.js";
 import { ITEMS } from "../data/items.js";
@@ -10,6 +12,7 @@ import { FURNITURE } from "../data/furniture.js";
 import { valueOf } from "../sim/Property.js";
 import { lotAt } from "./furnishing.js";
 import { costOf } from "../sim/Growth.js";
+import { openChest } from "../frontier/loot.js";
 
 /*
  * AÇÕES DO JOGADOR — usam as mesmas regras de produtividade, preço e obra dos NPCs.
@@ -46,7 +49,8 @@ export class Actions {
       const v = d + bias - (dx * f[0] + dy * f[1] > 0 ? 14 : 0);
       if (v < bd) { bd = v; best = make(); }
     };
-    for (const p of s.people) if (p !== you && !p.away && !(p.asleep && p.home != null) && p.age >= 5) offer(p.x, p.y, 40, () => ({ person: p, x: p.x, y: p.y - 56, label: `Falar com ${p.name}` }), 10);
+    for (const p of s.everyone) if (p !== you && !p.away && !(p.asleep && p.home != null && !p.out) && p.age >= 5) offer(p.x, p.y, 40, () => ({ person: p, x: p.x, y: p.y - 56, label: `Falar com ${p.name}` }), 10);
+    const dog = s.pet; if (dog) offer(dog.x, dog.y, dog.tame ? 34 : 80, () => ({ use: () => pet(this.g), pet: true, x: dog.x, y: dog.y - 34, label: dog.tame ? `Fazer festa em ${dog.name}` : "Dar comida ao cachorro" }), dog.tame ? 40 : 0);
     this.focusLot(offer);
     for (const b of s.buildings) {
       if (b.lot) continue;
@@ -55,13 +59,17 @@ export class Actions {
       const cx = clamp(you.x, x0, x1); const cy = clamp(you.y, d.flat || !b.done ? y0 : y1 - 24, y1);
       offer(cx, cy, d.flat || !b.done ? 26 : 44, () => ({ building: b, x: (x0 + x1) / 2, y: d.flat || !b.done ? y0 - 6 : y1 - 60, label: b.done ? d.name : `Obra: ${d.name}` }), 6);
     }
-    for (const type of Object.keys(world.nodes)) for (const o of world.nodes[type]) {
-      if (Math.abs(o.x - you.x) > 80 || Math.abs(o.y - you.y) > 80) continue;
+    for (const b of s.outposts) {
+      if (Math.abs(b.c * TILE - you.x) > 260 || Math.abs(b.r * TILE - you.y) > 260) continue; const d = BUILDINGS[b.type]; if (d.pole) continue; const c = s.clans.find((q) => q.id === b.clan); const y1 = (b.r + d.h) * TILE; const x = (b.c + d.w / 2) * TILE;
+      offer(clamp(you.x, b.c * TILE, (b.c + d.w) * TILE), clamp(you.y, d.flat || !b.done ? b.r * TILE : y1 - 24, y1), 40, () => ({ use: () => { this.g.ui.clan(c); return null; }, x, y: d.flat ? b.r * TILE - 6 : y1 - 60, label: `${b.done ? d.name : `Obra: ${d.name.toLowerCase()}`} (${c.name})` }), 9);
+    }
+    world.within(you.x - 80, you.y - 80, you.x + 80, you.y + 80, (o) => {
+      if (!o.def.item && !o.def.loot) return;
       offer(o.x, o.y - 4, o.def.reach || 44, () => {
         const lock = this.lockOf(o.def);
-        return { node: o, x: o.x, y: o.y - (o.type === "tree" ? 70 : 34), label: lock ? `${o.def.verb}: ${lock}` : o.def.verb, locked: !!lock };
+        return { node: o, x: o.x, y: o.y - ({ tree: 70, acacia: 66, palm: 62, kapok: 80, baobab: 80, deadtree: 50, cactus: 44, hive: 60, meteor: 52 }[o.type] || 34), label: lock ? `${o.def.verb}: ${lock}` : o.def.verb, locked: !!lock };
       });
-    }
+    });
     return best;
   }
   /** Dentro de um imóvel de peças: móveis ao alcance; na porta ou no terreno vazio, o próprio imóvel. */
@@ -87,14 +95,19 @@ export class Actions {
   }
 
   /* ---------- Coleta ---------- */
+  open(o) {
+    const { s, you, g } = this; const got = openChest(s, you, o); const list = Object.entries(got.items); list.forEach(([id, q], i) => g.floater(o.x, o.y - 30 - i * 16, `+${q} ${ITEMS[id].name.toLowerCase()}`, "#ffe9a8")); if (got.coins) g.floater(o.x, o.y - 30 - list.length * 16, `+${got.coins} moedas`, "#ffd23f");
+    g.burst(o.x, o.y - 12, "#ffd23f", 16); g.sfx("quest"); g.swingT = 0.34; g.swingIcon = list[0][0]; g.toast(`Baú: ${list.map(([id, q]) => `${q} ${ITEMS[id].name.toLowerCase()}`).join(", ")}${got.coins ? ` e ${got.coins} moedas` : ""}.`); return null;
+  }
   swing(o) {
+    if (o.def.loot) return this.open(o);
     const { s, you, g } = this; const lock = this.lockOf(o.def);
     if (lock) return `${o.def.verb}: ${lock}.`;
     if (you.rest < 2) return "Você está exausto. Durma um pouco.";
     if (this.load() >= this.carry()) return "Você não consegue carregar mais. Guarde ou use algo.";
     const { item, prof } = o.def; const spec = GATHER[item];
     const gear = ["net", "trap", "sickle"].reduce((k, id) => (have(you.inv, id) > 0.05 && ITEMS[id].k[item]) || k, 1);
-    const want = Math.max(["branch", "pebble"].includes(o.type) ? 1 : 0, spec.rate * productivity(s, you, prof) * SWING_HOURS * gear * seasonMult(s, spec));
+    const want = Math.max(["branch", "pebble", "mushroom", "shell"].includes(o.type) ? 1 : 0, spec.rate * productivity(s, you, prof) * SWING_HOURS * gear * seasonMult(s, spec) * petHelps(s, item));
     const got = s.world.harvest(o, want, s.t);
     put(you.inv, item, got); s.made(item, got); g.count(item, got);
     // Couro vem junto com a caça: quase um por carne.
@@ -108,7 +121,7 @@ export class Actions {
     g.sfx(o.def.tool ? (prof === "coletor" ? "chop" : "mine") : "pickup");
     g.floater(o.x, o.y - 30, `+${got < 1 ? got.toFixed(1) : Math.round(got * 10) / 10} ${ITEMS[item].name.toLowerCase()}`, "#ffe9a8");
     g.burst(o.x, o.y - 14, o.def.tool && prof === "coletor" ? "#8fbf5c" : ITEMS[item].food ? "#e08ab4" : "#c9c4b4", 5);
-    if (o.def.once && o.amount <= 0.01) g.renderer.refreshMinimap(s);
+    if (o.def.once && o.amount <= 0.01) g.mapOld = true;
     return null;
   }
 

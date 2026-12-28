@@ -6,7 +6,7 @@ import { rumble } from "./Pads.js";
  */
 const MOVE = { w: [0, -1], a: [-1, 0], s: [0, 1], d: [1, 0], ArrowUp: [0, -1], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowRight: [1, 0] };
 const ACTIONS = { " ": ["act"], e: ["interact"], Enter: ["interact"], r: ["eat"], Escape: ["escape"], n: ["mute"], p: ["speed", 0], 1: ["speed", 1], 2: ["speed", 2], 3: ["speed", 3], "+": ["zoom", 0.25], "=": ["zoom", 0.25], "-": ["zoom", -0.25], q: ["rotate"], x: ["remove"], z: ["view"], Delete: ["remove"], Tab: ["piece", 1], ",": ["tab", -1], ".": ["tab", 1],
-  i: ["panel", "bag"], c: ["panel", "craft"], b: ["panel", "build"], m: ["panel", "map"], k: ["panel", "market"], t: ["panel", "tech"], g: ["panel", "society"], f: ["panel", "finance"], o: ["panel", "people"], j: ["panel", "jobs"], h: ["panel", "you"], v: ["panel", "company"], l: ["panel", "property"] };
+  i: ["panel", "bag"], c: ["panel", "craft"], b: ["panel", "build"], m: ["panel", "map"], k: ["panel", "market"], t: ["panel", "tech"], g: ["panel", "society"], f: ["panel", "finance"], o: ["panel", "people"], j: ["panel", "jobs"], h: ["panel", "you"], v: ["panel", "company"], l: ["panel", "property"], u: ["panel", "clans"], y: ["panel", "feats"] };
 
 /** Nome do botão de cada ação, por aparelho. */
 export const KEYS = {

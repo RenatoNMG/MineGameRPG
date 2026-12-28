@@ -15,7 +15,7 @@ export function goTo(s, p, x, y, near = 0) {
   const c1 = Math.floor(x / TILE);
   const r1 = Math.floor((y - 4) / TILE);
   if (Math.abs(c0 - c1) <= near && Math.abs(r0 - r1) <= near) { p.path = null; return true; }
-  const key = (r0 * w.cols + c0) * 32768 + r1 * w.cols + c1 + near * 0.1;
+  const key = (r0 * w.cols + c0) * 65536 + r1 * w.cols + c1 + near * 0.1;
   let path = s.paths.get(key);
   if (path === undefined) { path = w.finder.find(c0, r0, c1, r1, near); if (s.paths.size > 4000) s.paths.clear(); s.paths.set(key, path); }
   if (!path) { p.path = null; return false; }
