@@ -36,7 +36,7 @@ Com o comando acima, abra `http://localhost:4173`. O jogo salva sozinho no naveg
 
 O jogo percebe sozinho qual aparelho está em uso e troca as dicas na tela.
 
-**Dois jogadores:** no menu de pausa, escolha "Jogar em 2". A tela se divide. Com dois controles, cada um fica com o seu; com um só, ele é do jogador 2 e o jogador 1 usa teclado e mouse. Dinheiro, mochila, casa e empresas são separados, no mesmo mundo. O tempo só acelera no sono ou no trabalho quando os dois estão ocupados.
+**Jogar online, até 4 pessoas:** quem já está no jogo abre o menu de pausa, escolhe "Jogar online" e passa o código de 6 letras. Os outros escolhem "Entrar no jogo" na tela inicial e digitam o código. Mochila, dinheiro, casa e empresas são de cada um; as descobertas, as metas e o tempo são de todos. O mundo roda e fica salvo no aparelho de quem criou a sessão, que precisa continuar com o jogo aberto. Quem sai e volta pelo mesmo aparelho reencontra o seu personagem.
 
 A câmera fica atrás de quem joga e "para a frente" é para onde ela olha. Ao construir, a vista passa sozinha para cima e depois volta.
 
@@ -69,18 +69,20 @@ A câmera fica atrás de quem joga e "para a frente" é para onde ela olha. Ao c
 | `src/rendering` | Desenho do mundo, das pessoas, dos prédios e dos ícones |
 | `src/render3d` | A cena em 3D: motor WebGL2 próprio, terreno, natureza, pessoas, prédios e móveis. Usa os mesmos dados e desenhos de `src/rendering`, que segue valendo sem placa de vídeo ou com `?2d` no endereço (`?3d` força o 3D) |
 | `src/ui` | Moldura da interface, painéis (`panels/`), gráficos e comandos |
+| `src/net` | Jogo online: ligação entre aparelhos (`Wire`), o que muda no mundo (`Mirror`), quem cria a sessão (`Session`) e quem entra (`Link`). `?net=local` liga duas abas do mesmo navegador, para testes |
 | `src/core` | Entrada, som, salvamento e utilidades |
 
 Para expandir, comece por `src/data`: um item, receita ou descoberta novo passa a valer para moradores, mercado e painéis. Item novo também precisa de um ícone em `src/rendering/ItemIcons.js`, e construção nova, de uma aparência em `src/rendering/Buildings.js` e um modelo em `src/render3d/buildings.js`. Móvel sem modelo próprio ganha volume a partir do desenho plano.
 
 ## Testes
 
-`npm install && npm test` roda o Playwright: começo, telas, sobrevivência, indústria, falência, povoado, outros povos, biomas, salvamento e tela dividida. `tests/checks.js` reúne as conferências e `tests/folk.js` acompanha os outros povos por muitos dias. `tests/pioneer.js` é um jogador automático que parte do zero, sem trapaças, e devolve as descobertas em que travou.
+`npm install && npm test` roda o Playwright: começo, telas, sobrevivência, indústria, falência, povoado, outros povos, biomas, salvamento e jogo online. `tests/checks.js` e `tests/online.js` reúnem as conferências e `tests/folk.js` acompanha os outros povos por muitos dias. `tests/pioneer.js` é um jogador automático que parte do zero, sem trapaças, e devolve as descobertas em que travou.
 
 ## Limites atuais
 
 - A população vai até cerca de 90 habitantes.
 - Os outros povos somam até cerca de 120 pessoas. As comunidades do comércio de caravanas continuam fora do mapa.
 - Há um save, guardado no navegador usado.
-- Dois jogadores só na mesma tela; não há jogo pela internet.
+- O jogo online liga um aparelho direto no outro (WebRTC). Só a apresentação passa pelo serviço público e gratuito do PeerJS, que pode ficar fora do ar. Não há servidor de retransmissão: entre algumas redes de celular ou de empresa a ligação não se forma. O mesmo Wi-Fi é o mais garantido.
+- Na sessão online, quem criou o jogo manda na velocidade do tempo, e o mundo não continua sem essa pessoa.
 - As lojas dos moradores abrem e quebram com frequência.

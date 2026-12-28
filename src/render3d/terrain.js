@@ -33,7 +33,7 @@ export class Terrain {
   }
   /** Altura da serra em um ponto do mundo; zero onde se anda. */
   at(x, z) {
-    const { cols, rows } = this.world; const c = Math.floor(x / TILE); const r = Math.floor(z / TILE); if (c < 0 || r < 0 || c >= cols || r >= rows || this.kinds[r * cols + c] !== 2) return 0;
+    const { cols, rows } = this.world; const c = Math.floor(x / TILE); const r = Math.floor(z / TILE); if ((c < 0 || c >= cols || r < 0) && r < rows - 14) return 170; if (c < 0 || r < 0 || c >= cols || r >= rows || this.kinds[r * cols + c] !== 2) return 0;
     const u = x / TILE - c; const v = z / TILE - r; return (this.high(c, r) * (1 - u) + this.high(c + 1, r) * u) * (1 - v) + (this.high(c, r + 1) * (1 - u) + this.high(c + 1, r + 1) * u) * v;
   }
   /** Avisado dos tiles repintados: a malha só muda quando um rio ganha ponte ou uma passagem se abre. */
@@ -49,7 +49,18 @@ export class Terrain {
       this.e.batch(key, () => this.block(x, y)).push(m, 1, 1, 1, 1, 0, 0, 0);
     }
     if (v.y1 > w.height - 400) this.e.batch("sea", () => { const g = new Mesh(); g.pat("spots").box(-4000, -8, 0, 8000, 1.6, 4000, "#2f6c90"); return g.done(); }).push(pose(w.width / 2, 0, w.height), 1, 1, 1, 1, 0, 0, 0);
+    this.e.batch("far:" + this.season, () => this.far()).push(m, 1, 1, 1, 1, 0, 0, 0);
     this.e.batch("beyond", () => { const g = new Mesh(); g.pat("leaf").box(-4000, -14, -4000, 8000, 1, 8000, "#9fb09a"); return g.done(); }).push(pose(w.width / 2, 0, w.height / 2), ...[[0.42, 0.55, 0.36], [0.36, 0.5, 0.34], [0.6, 0.5, 0.3], [0.95, 1, 1.02]][this.season], 1, 0, 0, 0);
+  }
+  /** Cordilheira fora do mapa, a oeste, norte e leste: o mundo termina nela, e não no vazio. */
+  far() {
+    const g = new Mesh(); const { width: W, height: H } = this.world; const S = STONE[this.season]; g.pat("rock"); let n = 0;
+    const peak = (x, z, R, h) => { n++; const N = 7; const at = (i, k, y) => { const a = (i % N) / N * 6.283 + n; const q = R * k * (0.8 + hash2(n, i % N, 71) * 0.4); return [x + Math.cos(a) * q, y * (0.86 + hash2(n, i % N, 72) * 0.28), z + Math.sin(a) * q]; }; const top = [x, h, z];
+      for (let i = 0; i < N; i++) { const o = [Math.cos((i + 0.5) / N * 6.283 + n), 0.7, Math.sin((i + 0.5) / N * 6.283 + n)]; const a = at(i, 1, -14); const b = at(i + 1, 1, -14); const c = at(i, 0.5, h * 0.52); const d = at(i + 1, 0.5, h * 0.52); a[1] = b[1] = -14; const tone = S[(i + n) % 2]; g.tri(a, b, c, tone, null, o).tri(b, d, c, S[(i + n + 1) % 2], null, o).tri(c, d, top, h > 330 ? "#e6ebf0" : S[2], null, o); } };
+    for (let row = 0; row < 4; row++) { const gap = 150 + row * 45; const out = 70 + row * 190; const tall = 150 + row * 105;
+      const put = (x, z, side) => { const k = hash2(Math.round(x), Math.round(z), 73); peak(x + (side ? 0 : (k - 0.5) * 90), z + (side ? (k - 0.5) * 90 : 0), gap * (0.62 + k * 0.3), tall * (0.75 + k * 0.6)); };
+      for (let z = -out; z < H + 500 - row * 60; z += gap) { put(-out, z, 1); put(W + out, z, 1); } for (let x = -out; x < W + out; x += gap) put(x, -out, 0); }
+    return g.done();
   }
   block(bx, by) {
     const g = new Mesh(); const w = this.world; const { cols, rows } = w; const kind = (c, r) => (c < 0 || r < 0 || c >= cols || r >= rows ? 0 : this.kinds[r * cols + c]); const white = [255, 255, 255]; const S = STONE[this.season];

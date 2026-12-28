@@ -1,4 +1,4 @@
-import { TILE, clamp, hash2 } from "../core/util.js";
+import { TILE, clamp, hash2, swings } from "../core/util.js";
 import { T } from "../world/tiles.js";
 import { BUILDINGS, sizeOf } from "../data/buildings.js";
 import { FURNITURE } from "../data/furniture.js";
@@ -217,8 +217,8 @@ export class Renderer3D {
     const tk = st.key(Math.floor(p.x / TILE), Math.floor((p.y - 2) / TILE)); if (st.room[tk]) { if (!this.openAt(tk)) return; } else if (p.asleep && p.home != null && !p.pose && !p.out) return;
     if (p.pose) { const [kind, x, y] = p.pose; const o = st.at.get(st.key(Math.floor(x / TILE), Math.round((y + 13) / TILE))); const h = SEAT[o?.type] ?? 10; const d = o && FURNITURE[o.type]; const z = o ? (o.r + d.h / 2) * TILE : y + 28; if (kind === "lie") person(e, L, { x, y: h - 2, z: z - 3, yaw: 0, k: k * 0.92, lie: true, cover: true }); else person(e, L, { x, y: h - 4, z: z + 3, yaw: 0, k, sit: true, breath: t * 2 + p.id }); return; }
     if (p.age < 2 && p.guardian && !p.asleep) { const g = s.person(p.guardian); if (g && Math.abs(g.x - p.x) < 40) return; } if (p.asleep) { person(e, L, { x: p.x, z: p.y - 4, yaw: 0, k, lie: true }); return; }
-    const q = this.stance(p, !!p.moving); const busy = ((p.mode === "work" || p.task) && !p.moving && !p.idle && p.mode !== "sleep" && !p.path && p.busyAt > s.t - 0.4) || (p.mode === "work" && !p.path && p.job && !p.job.rest && !p.idle); const load = (p.load && p.path && p.load) || (p.mode === "market" && p.path && p.job?.item);
-    person(e, L, { x: p.x, z: p.y, yaw: q.yaw, k, step: q.go > 0.3 ? q.step : null, breath: t * 2 + p.id, work: busy ? t * 6 + p.id : null, item: busy ? P.workIcon.call(this, s, p) : load || null, hold: !!load, bend: busy ? 0.12 : 0, nod: p.talk > s.t ? Math.sin(t * 6 + p.id) * 0.12 : 0, look: this.glance(p, q, s.you), old: p.age > 66, wave: q.hi > t ? t * 11 : null });
+    const q = this.stance(p, !!p.moving); const busy = ((p.mode === "work" || p.task) && !p.moving && !p.idle && p.mode !== "sleep" && !p.path && p.busyAt > s.t - 0.4) || (p.mode === "work" && !p.path && p.job && !p.job.rest && !p.idle); const hit = p.you && swings.get(p); const act = hit && hit.until > performance.now(); const load = (p.load && p.path && p.load) || (p.mode === "market" && p.path && p.job?.item);
+    person(e, L, { x: p.x, z: p.y, yaw: q.yaw, k, step: q.go > 0.3 ? q.step : null, breath: t * 2 + p.id, work: act ? (340 - hit.until + performance.now()) * 0.016 : busy ? t * 6 + p.id : null, item: act ? hit.icon : busy ? P.workIcon.call(this, s, p) : load || null, hold: !!load, bend: busy || act ? 0.12 : 0, nod: p.talk > s.t ? Math.sin(t * 6 + p.id) * 0.12 : 0, look: this.glance(p, q, s.you), old: p.age > 66, wave: q.hi > t ? t * 11 : null });
   }
   /** Quem está perto vira a cabeça para você e, na primeira vez em que se cruzam, acena. */
   glance(p, q, you) {

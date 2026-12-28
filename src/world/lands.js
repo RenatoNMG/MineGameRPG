@@ -90,5 +90,8 @@ export function expand(old, riverAt) {
     if (t === T.SAND && b !== "beach") { if (n < 0.1) put("reed", c, r); else if (n < 0.17) put(b === "desert" || b === "jungle" ? "palm" : "claypit", c, r); continue; }
     const q = roll(GROWS[b] || [], n); if (q && (n > 0.12 || (free(c - 1, r) && free(c, r - 1)))) put(q[0], c, r, { ...base, ...q[2] });
   }
+  // O mundo acaba em montanha a oeste e a leste (a serra fecha o norte e o mar fecha o sul). Vem por último: o sorteio dos objetos não pode mudar.
+  for (let r = 0; r < rows; r++) for (const c of [0, 1, 2, 3, 4, 5, cols - 7, cols - 6, cols - 5, cols - 4, cols - 3, cols - 2, cols - 1]) { const deep = c < 9 ? c : cols - 1 - c; if (biomeOf(c, r) !== "sea" && deep < 4 + Math.sin(r / 4.7 + c) * 0.9 + Math.sin(r / 1.9) * 0.8) tiles[r * cols + c] = T.ROCK; }
+  for (const o of objects) { const c = Math.floor(o.x / TILE); if ((c < 7 || c > cols - 8) && get(c, Math.floor((o.y - 6) / TILE)) === T.ROCK) o.skip = true; }
   return { cols, rows, tiles, objects, center: old.center, ridge, home: old.ridge.length };
 }

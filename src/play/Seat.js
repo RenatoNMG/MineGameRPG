@@ -1,4 +1,4 @@
-import { TILE, clamp, rand } from "../core/util.js";
+import { TILE, clamp, rand, swings } from "../core/util.js";
 import { Input } from "../core/Input.js";
 import { T } from "../world/tiles.js";
 import { body, remove, ADULT } from "../sim/People.js";
@@ -8,28 +8,41 @@ import { FrontierActions, defOf } from "./FrontierActions.js";
 import { reckon } from "../frontier/wonders.js";
 import { scout } from "../frontier/explore.js";
 import { put } from "../sim/bag.js";
+import { pet, greet } from "./folkActions.js";
+import { COMMANDS } from "../ui/commands.js";
 import { ITEMS } from "../data/items.js";
 import { PROFESSIONS } from "../data/professions.js";
 import { UI } from "../ui/UI.js";
 
 /*
  * LUGAR À MESA — tudo o que é de UM jogador: personagem, câmera, tela, controles, interface e obra em curso.
- * O mundo é um só e mora em Game. Com dois jogadores existem dois Seats sobre a mesma sociedade.
+ * O mundo é um só e mora em Game. Cada convidado da sessão tem um lugar sem tela em quem criou o jogo (net/Session.js)
+ * e um lugar que só manda pedidos no próprio aparelho (net/Link.js). O que muda o mundo passa por `order`.
  */
 export const RUN = 1.55;
+/** Tudo o que um jogador pede ao mundo. Devolve texto quando é recusado. */
+export const ORDERS = {
+  eat: (g) => g.act.askEat(), stop: (g) => { g.stopBusy(); }, pet: (g) => pet(g), place: (g, type, c, r) => g.act.place(type, c, r),
+  talk: (g, id) => { const p = g.s.person(id); if (!p) return; if (g.s.folk.includes(p)) greet(g, p); else g.act.talk(p); }, trader: (g) => { g.act.haggleTalk(); },
+  heir: (g, id) => { const p = g.s.person(id); if (p) g.inherit(p); }, do: (g, d, ui) => COMMANDS[d.do](g, d, ui)
+};
 
 export class Seat {
-  constructor(game, root, { index = 0, keys = true, pad = "any" } = {}) {
-    this.game = game; this.root = root; this.index = index; this.pid = null;
+  constructor(game, root) {
+    this.game = game; this.root = root; this.pid = null;
     this.particles = []; this.floaters = [];
     this.tally = {};
     this.swingT = 0; this.focus = null; this.buildType = null; this.ghost = { c: 0, r: 0, ok: false };
     this.busy = null; this.clock = 0;
     this.camera = new Camera();
+    this.equip(root);
+    this.act = new FrontierActions(this);
+  }
+  /** Tela, controles e interface. */
+  equip(root) {
     const canvas = root.querySelector("canvas.world");
     this.renderer = makeRenderer(canvas, root);
-    this.input = new Input(canvas, (a, v) => this.as(() => this.action(a, v)), { keys, pad });
-    this.act = new FrontierActions(this);
+    this.input = new Input(canvas, (a, v) => this.as(() => this.action(a, v))  );
     this.ui = new UI(this);
     this.input.onDevice = () => this.ui.deviceChanged();
   }
@@ -75,14 +88,24 @@ export class Seat {
     const { s, you } = this;
     const hours = this.game.hoursPassed;
     if (this.busy) { this.keepBusy(hours); return; }
-    if (hours > 0) body(s, you, hours, false);
-    this.checkBody();
+    this.live(hours);
     // Uma obra concluída ou árvore que rebrotou pode ocupar o lugar onde o jogador estava.
     if (s.world.blocked(you.x, you.y, you.hw, you.hh)) Object.assign(you, s.world.freeSpot(you.x, you.y));
     if (this.builder) { this.builder.play(dt); return; }
-    this.discover(); if ((this.reckonT = (this.reckonT || 0) - dt) <= 0) { this.reckonT = 0.4; reckon(s, you); }
+    this.discover(); this.reckon(dt);
     const a = this.steer(this.input.axis());
-    this.moving = !!(a.x || a.y);
+    this.walk(a, dt);
+    this.swingT = Math.max(0, this.swingT - dt);
+    this.focus = this.act.focus();
+    if (this.buildType) { this.aim(); if (this.buildType === "road" && this.input.held && this.ghost.ok && `${this.ghost.c}:${this.ghost.r}` !== this.paved) this.pave(); }
+    else if (this.input.held && this.swingT <= 0 && this.focus?.node) this.gather(this.focus);
+  }
+  /** O corpo com o passar das horas. */
+  live(hours) { if (hours > 0) body(this.s, this.you, hours, false); this.checkBody(); }
+  /** Metas e feitos, conferidos duas vezes por segundo. */
+  reckon(dt) { if ((this.reckonT = (this.reckonT || 0) - dt) <= 0) { this.reckonT = 0.4; reckon(this.s, this.you); } }
+  walk(a, dt) {
+    const { s, you } = this; this.moving = !!(a.x || a.y);
     this.running = this.moving && this.input.running && you.rest > 5;
     if (this.moving && this.swingT < 0.2) {
       const road = s.world.tile(Math.floor(you.x / TILE), Math.floor(you.y / TILE));
@@ -92,10 +115,6 @@ export class Seat {
       you.dir = Math.abs(a.x) > Math.abs(a.y) ? (a.x < 0 ? "left" : "right") : a.y < 0 ? "up" : "down";
       if (this.chase) this.camera.trail(Math.atan2(a.x, a.y), dt);
     }
-    this.swingT = Math.max(0, this.swingT - dt);
-    this.focus = this.act.focus();
-    if (this.buildType) { this.aim(); if (this.buildType === "road" && this.input.held && this.ghost.ok && `${this.ghost.c}:${this.ghost.r}` !== this.paved) this.pave(); }
-    else if (this.input.held && this.swingT <= 0 && this.focus?.node) this.gather(this.focus);
   }
 
   /** Do comando para o mundo: frente é para onde a câmera olha. */
@@ -113,8 +132,8 @@ export class Seat {
   }
 
   /**
-   * Passa horas de uma vez. Sozinho, a tela escurece e o tempo corre. Com dois jogadores o mundo não pode pular:
-   * o personagem fica ocupado e o relógio só acelera quando os dois estão ocupados.
+   * Passa horas de uma vez. Sozinho, a tela escurece e o tempo corre. Com convidados o mundo não pode pular:
+   * o personagem fica ocupado e o relógio só acelera quando todos estão ocupados.
    * `each(h)` roda a cada meia hora e pode interromper devolvendo false.
    */
   pass(hours, done, each = null, asleep = false, text = asleep ? "Dormindo" : "Ocupado") {
@@ -144,7 +163,7 @@ export class Seat {
     const a = this.input.axis(); if (Math.hypot(a.x, a.y) > 0.8 && (b.push = (b.push || 0) + 1) > 40) stop = true;
     if (stop) this.stopBusy();
   }
-  stopBusy() { const b = this.busy; this.busy = null; this.you.asleep = false; b?.done?.(); this.ui.dirty = true; }
+  stopBusy() { if (!this.busy) return; const b = this.busy; this.busy = null; this.you.asleep = false; b?.done?.(); this.ui.dirty = true; }
 
   /* ---------- Intenções ---------- */
   action(name, value) {
@@ -152,8 +171,8 @@ export class Seat {
     if (name === "mute") { this.toast(game.audio.toggle() ? "Som desligado." : "Som ligado."); return; }
     if (game.mode !== "play") return;
     if (this.builder && this.builder.action(name, value)) return;
-    if (name === "escape") { if (this.buildType) this.setBuild(null); else if (this.busy) this.stopBusy(); else this.ui.escape(); return; }
-    if (name === "escape-soft") { if (this.busy) this.stopBusy(); return; }
+    if (name === "escape") { if (this.buildType) this.setBuild(null); else if (this.busy) this.order("stop"); else this.ui.escape(); return; }
+    if (name === "escape-soft") { if (this.busy) this.order("stop"); return; }
     if (this.builder) return;
     if (name === "panel") { this.setBuild(null); this.ui.toggle(value); return; }
     if (this.ui.blocking() || this.busy) return;
@@ -164,23 +183,25 @@ export class Seat {
     if (name === "run") { this.input.lockRun = !this.input.lockRun; this.ui.dirty = true; return; }
     if (name === "zoom") this.renderer.zoomBy(value);
     if (name === "zoom-cycle") this.renderer.zoomBy(this.renderer.userZoom >= 1.5 ? -0.75 : 0.25);
-    if (name === "eat") this.say(this.act.askEat());
+    if (name === "eat") this.order("eat");
     if (name === "tap" && this.buildType) { this.aim(); return; }
     if (name === "rotate") { if (this.chase) this.camera.goal = { down: 0, up: Math.PI, left: -Math.PI / 2, right: Math.PI / 2 }[you.dir]; return; }
     if (name === "act" || name === "interact") {
-      if (this.buildType === "road") { this.aim(); this.pave(); return; } if (this.buildType) { this.aim(); const e = this.act.place(this.buildType, this.ghost.c, this.ghost.r); if (e) this.say(e); else this.setBuild(null); return; }
+      if (this.buildType === "road") { this.aim(); this.pave(); return; } if (this.buildType) { this.aim(); this.order("place", [this.buildType, this.ghost.c, this.ghost.r], (e) => { if (e) this.say(e); else this.setBuild(null); }); return; }
       const f = this.focus;
       if (!f) return;
-      if (f.node) { if (this.swingT <= 0) this.gather(f); } else if (f.person) this.ui.person(f.person); else if (f.building) this.ui.building(f.building); else if (f.use) this.say(f.use());
+      if (f.node) { if (this.swingT <= 0) this.gather(f); } else if (f.person) this.ui.person(f.person); else if (f.building) this.ui.building(f.building); else if (f.pet) this.order("pet"); else if (f.use) this.say(f.use());
     }
   }
   flipView() { if (!this.renderer.is3d) { this.toast("A câmera de trás precisa do desenho em 3D."); return; } this.camera.flip(); this.toast(this.camera.behind ? "Câmera atrás de você." : "Câmera de cima."); }
-  pave() { this.paved = `${this.ghost.c}:${this.ghost.r}`; const e = this.act.place("road", this.ghost.c, this.ghost.r); if (e) this.sayOnce(e); this.input.rumble(0.2, 50); }
+  pave() { this.paved = `${this.ghost.c}:${this.ghost.r}`; this.order("place", ["road", this.ghost.c, this.ghost.r], (e) => { if (e) this.sayOnce(e); }); this.input.rumble(0.2, 50); }
   /** Abre a neblina e reconhece lugares conforme o jogador anda. */
   discover() {
     const q = scout(this.s, this.you); if (!q) return; if (q.place) { this.sfx("quest"); this.toast(`Você encontrou: ${q.place.name}.`); } else if (q.region) this.toast(q.region); this.ui.dirty = true;
   }
-  gather(f) { if (f.locked) { this.sayOnce(f.label); return; } const e = this.act.swing(f.node); if (e) { this.input.held = false; this.say(e); } else this.input.rumble(0.2, 60); }
+  gather(f) { if (f.locked) { this.sayOnce(f.label); return; } const e = this.act.swing(f.node); if (e) { this.input.held = false; this.say(e); } else { swings.set(this.you, { icon: this.swingIcon, until: performance.now() + 340 }); this.game.session?.swung(this.pid, this.swingIcon); this.input.rumble(0.2, 60); } }
+  /** Um pedido que muda o mundo. Aqui ele acontece na hora; na sessão de outra pessoa, viaja até ela. */
+  order(name, args = [], then = (e) => this.say(e)) { then(ORDERS[name](this, ...args)); }
   setBuild(type) { this.buildType = type; if (type && this.input.device === "touch") this.input.pointer.active = false; if (type) { this.ui.closePanels(); this.toast(this.input.device === "touch" ? `${defOf(type).name}: ande ou toque no lugar e depois em Colocar.` : `${defOf(type).name}: escolha o lugar e confirme com ${this.input.label("act")}${this.input.device === "keys" ? " ou clique" : ""}. ${this.input.label("back")} cancela.`); } this.ui.dirty = true; }
   aim() {
     const d = defOf(this.buildType); const { you } = this; const m = this.input.pointer;

@@ -31,7 +31,7 @@ export function lookOf(p, era) {
 export const portrait = (p, era) => { const L = lookOf(p, era); return human(`p${Object.values(L).join()}`, L, "down", 0); };
 
 export class Renderer {
-  /** `host` é a vista do jogador: com a tela dividida, cada uma tem metade da janela. */
+  /** `host` é a vista do jogador. */
   constructor(canvas, host = canvas.parentElement) {
     this.canvas = canvas; this.host = host;
     this.ctx = canvas.getContext("2d");
@@ -368,7 +368,7 @@ export class Renderer {
       const h = p.age < 14 ? 36 : 54;
       if (p.guide && !p.talkedAt && p.talkedAt !== 0) this.text("!", p.x, p.y - h - 14 + Math.sin(t * 4) * 2, "#ffd23f", 20); else if (p.guest) this.text("?", p.x, p.y - h - 14 + Math.sin(t * 4) * 2, "#ffd23f", 18); else if (p.sick) this.text("✚", p.x, p.y - h - 12, "#8fe0a0", 15); else if (p.food < 12) this.text("!", p.x, p.y - h - 12, "#ff9a70", 17);
       if (p.talk > s.t) this.text("…", p.x, p.y - h - 6 + Math.sin(t * 5 + p.id) * 2, "#fff", 18);
-      if (near || focus?.person === p) this.text(p.name, p.x, p.y - h, s.you.partner === p.id ? "#ffb0c0" : "#e9e4d2", 11);
+      if (near || focus?.person === p) this.text(p.name, p.x, p.y - h, s.you.partner === p.id ? "#ffb0c0" : "#e9e4d2", 11); else if (p.you) this.text(p.name, p.x, p.y - h, "#7fd0ff", 12);
     }
     if (s.trader && you && Math.hypot(s.trader.x - you.x, s.trader.y - you.y) < 420) this.text("Mascate", s.trader.x, s.trader.y - 56, "#ffd98a", 12);
     if (you) s.world.within(you.x - 260, you.y - 260, you.x + 260, you.y + 260, (o) => { if (o.type === "site" && Math.hypot(o.x - you.x, o.y - you.y) < 260 && stageOf(s, o.site)) this.text("?", o.x, o.y - 72 + Math.sin(t * 3) * 3, "#ffd23f", 20); });

@@ -35,8 +35,8 @@ export function audit(g) {
 }
 
 /** Um povoado sem ajuda: as pessoas comem, constroem, abrem comércio e o dinheiro não explode. */
-export async function village(days = 160) {
-  const s = new Frontier(new World(generateWilds()), { seed: 7 }); s.found({ name: "Ana" }); know(s, VILLAGE); put(s, "campfire"); put(s, "depot"); s.t += 120; let trade = 0;
+export async function village(days = 160, seed = 7) {
+  const s = new Frontier(new World(generateWilds()), { seed }); s.found({ name: "Ana" }); know(s, VILLAGE); put(s, "campfire"); put(s, "depot"); s.t += 120; let trade = 0;
   for (let d = 0; d < days; d++) { for (const f of s.fires) f.fuel = 24; Object.assign(s.you, { food: 90, rest: 90, health: 100 }); for (let i = 0; i < 48; i++) s.advance(0.5); if (s.shops().length) trade++; if (d % 6 === 0) await pause(); }
   return { pop: s.people.length, hungry: s.hungry, joy: s.avgJoy, homes: s.buildings.filter((b) => b.zone && b.beds).length, common: s.buildings.filter((b) => b.common && b.done).length, trade, wage: s.wageAvg };
 }

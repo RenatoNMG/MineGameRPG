@@ -37,6 +37,7 @@ export class World {
     for (let k = 0; k < this.solid.length; k++) this.solid[k] = isSolidTile(this.tiles[k]) ? 1 : 0;
     this.home = map.home ?? this.ridge.length;
     for (const o of map.objects) if (o.skip) this.nextId++; else this.add(o.type, o.x, o.y, o);
+    this.native = this.nextId; // Daqui para cima, os números são de coisas criadas durante o jogo.
     this.finder = new PathFinder(this);
   }
 
@@ -165,7 +166,7 @@ export class World {
 
   place(b) {
     const d = { ...BUILDINGS[b.type], ...sizeOf(b) };
-    for (let y = b.r; y < b.r + d.h; y++) for (let x = b.c; x < b.c + d.w; x++) this.taken[y * this.cols + x] = 1;
+    for (let y = b.r; y < b.r + d.h; y++) for (let x = b.c; x < b.c + d.w; x++) { const k = y * this.cols + x; this.taken[k] = 1; if (this.tiles[k] === T.ROCK) { this.tiles[k] = T.GRASS; this.fix(k); } /* Obra antiga onde hoje há montanha. */ }
     const area = { x: b.c * TILE - 4, y: b.r * TILE, w: d.w * TILE + 8, h: d.h * TILE + 10 };
     for (const o of [...this.objects]) if ((o.def.item || o.def.loot) && o.x > area.x && o.x < area.x + area.w && o.y - 6 > area.y && o.y - 6 < area.y + area.h) { this.remove(o); this.gone.push({ o, at: -1 }); }
     if (b.lot) return null; // Imóvel feito de peças: as paredes é que ocupam o lugar.

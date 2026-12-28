@@ -31,3 +31,5 @@ export function angleDiff(a, b) {
   if (d < -Math.PI) d += Math.PI * 2;
   return d;
 }
+/** Golpe mais recente de cada jogador, para os outros verem: pessoa -> { icon, until }. */
+export const swings = new WeakMap();

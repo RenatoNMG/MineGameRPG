@@ -6,7 +6,7 @@ import { near } from "../frontier/discover.js";
 import { icon, face, btn, meter, esc, num } from "./html.js";
 import { isFire, burning } from "../frontier/fire.js";
 import { bindCharts } from "./charts.js";
-import { COMMANDS } from "./commands.js";
+import { cleanCode } from "../net/Wire.js";
 import { PadNav } from "./PadNav.js";
 import { clanDef } from "../data/clans.js";
 import { readSave } from "../core/Save.js";
@@ -20,7 +20,6 @@ import { feats } from "./panels/feats.js";
 import { goalNow } from "../frontier/wonders.js";
 import { ITEMS } from "../data/items.js";
 import { clans, clanCard, folkCard } from "./panels/clans.js";
-import { greet } from "../play/folkActions.js";
 import { furnitureCard, toolsBar } from "./panels/property.js";
 import { placeCard } from "./panels/cityPlaces.js";
 import { company } from "./panels/company.js";
@@ -60,7 +59,6 @@ export class UI {
     this.$("quick").innerHTML = fast.map(([id, name, , ic]) => `<button data-open="${id}">${icon(ic)}<span>${name}</span></button>`).join("") + `<button id="more-btn" aria-expanded="false"><b class="dots" aria-hidden="true"></b><span>Mais</span></button>`;
     this.$("tabs").innerHTML = list.map(([id, name, , ic]) => `<button data-open="${id}">${icon(ic)}<span>${name}</span></button>`).join("");
   }
-  /** Os ids se repetem quando há duas vistas; a busca é sempre dentro da própria. */
   $(id) { return this.root.querySelector("#" + id); }
 
   click(e) {
@@ -70,9 +68,7 @@ export class UI {
     const d = el.dataset; const g = this.game;
     if (d.do) {
       if (el.getAttribute("aria-disabled") === "true") { if (el.title) this.toast(el.title); return; }
-      const err = COMMANDS[d.do](g, d, this);
-      if (typeof err === "string") g.say(err); else if (!["sell", "buy", "eat", "gift", "use"].includes(d.do)) g.sfx("ui");
-      this.render();
+      g.order("do", [d, this], (err) => { if (typeof err === "string") g.say(err); else if (!["sell", "buy", "eat", "gift", "use"].includes(d.do)) g.sfx("ui"); this.render(); });
     } else if (d.open) { if (this.tab === d.open && !el.closest("#tabs")) this.closePanels(); else this.open(d.open); } else if ("close" in d) this.closePanels();
     else if (d.speed) { g.game.setSpeed(+d.speed); } else if (d.menu) { this.shelf(false); this[d.menu](d); } else if (el.id === "minimap-btn") this.toggle("map"); else if (el.id === "menu-btn") this.pause(); else if (el.id === "more-btn") this.shelf(!this.drawer); else if (el.id === "pace") g.game.setSpeed((g.game.speedIndex + 1) % 4);
     else return;
@@ -85,14 +81,11 @@ export class UI {
   shelf(on) { if (!!this.drawer === on) return; this.drawer = on; this.root.classList.toggle("drawer", on); this.$("more-btn")?.setAttribute("aria-expanded", on); this.game.input.reset(); }
   flip() { this.game.flipView(); if (this.modal === "pause") this.resume(); }
   full() { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(() => this.toast("O navegador não permitiu a tela cheia.")); }
-  /** Com dois jogadores, só estas telas param o mundo para ambos. */
-  stops() { return ["pause", "heir", "title"].includes(this.modal); }
   cycle(d) { if (!this.tab || this.modal) return; const list = this.panels(); const i = list.findIndex((p) => p[0] === this.tab); this.nav.clear(); this.open(list[(i + d + list.length) % list.length][0]); }
-  back() { this.nav.clear(); if (this.modal === "message" || this.modal === "found" || this.modal === "pause") this.resume(); else if (!this.modal) this.closePanels(); }
+  back() { this.nav.clear(); if (this.modal === "message" || this.modal === "found" || this.modal === "pause" || this.modal === "online") this.resume(); else if (!this.modal) this.closePanels(); }
   panels() { const { s } = this.game; return PANELS.filter((p) => !p[5] || (s?.deeds && p[5](s))); }
-  padNotice(on) { this.waiting = on; this.dirty = true; }
   deviceChanged() {
-    const { device } = this.game.input; const pad = device === "pad"; if (this.game.input.useKeys) { const other = this.game.game.seats?.some((q) => q.ui !== this && q.input.device === "touch"); this.touch(this.coarse ? !pad || other : device === "touch"); } const k = (a) => this.game.input.label(a);
+    const { device } = this.game.input; const pad = device === "pad"; if (this.game.input.useKeys) this.touch(this.coarse ? !pad : device === "touch"); const k = (a) => this.game.input.label(a);
     this.root.classList.toggle("on-pad", pad); this.last.prompt = null; this.dirty = true;
     this.$("prompt").firstElementChild.textContent = k("act");
     this.$("pad-hints").hidden = !pad;
@@ -103,15 +96,15 @@ export class UI {
   toggle(id) { if (this.tab === id) this.closePanels(); else if (!this.modal && !this.fading) this.open(id); }
   open(id) { if (this.game.mode !== "play") return; if (!this.panels().some((p) => p[0] === id)) { this.toast(LOCKED[id] || "Ainda não há nada para ver aqui."); return; } this.shelf(false); this.card = null; this.tab = id; this.$("dialog").hidden = true; this.$("book").hidden = false; this.game.input.reset(); this.last.page = null; this.render(); this.$("page").scrollTop = 0; }
   closePanels() { this.shelf(false); this.tab = null; this.card = null; this.armed = null; this.$("book").hidden = true; this.$("dialog").hidden = true; this.dirty = true; }
-  escape() { if (this.tab || this.card || this.drawer) this.closePanels(); else if (this.modal === "pause") this.resume(); else if (!this.modal) this.pause(); }
+  escape() { if (this.tab || this.card || this.drawer) this.closePanels(); else if (this.modal === "pause" || this.modal === "online") this.resume(); else if (!this.modal) this.pause(); }
 
   clan(c) { this.show(() => clanCard(this.game, c)); }
-  person(p, near = true) { if (this.game.s.folk.includes(p)) { if (near) greet(this.game, p); this.show(() => folkCard(this.game, p) || (this.game.s.people.includes(p) ? personCard(this.game, p, this) : null)); return; } if (near) this.game.act.talk(p); this.taskKind = null; this.show(() => personCard(this.game, p, this)); }
+  person(p, near = true) { if (this.game.s.folk.includes(p)) { if (near) this.game.order("talk", [p.id], () => { if (this.card) this.render(); }); this.show(() => folkCard(this.game, p) || (this.game.s.people.includes(p) ? personCard(this.game, p, this) : null)); return; } if (near) this.game.order("talk", [p.id], () => { if (this.card) this.render(); }); this.taskKind = null; this.show(() => personCard(this.game, p, this)); }
   building(b) {
     const { s } = this.game; const kind = () => (isFire(b) ? fireCard : b.owner === s.youId && !b.biz && !b.site && !(s.isPublic(b) && b.done) ? ownCard : placeCard); this.show(() => (s.buildings.includes(b) ? kind()(this.game, b) : null));
   }
   site(id) { this.show(() => placeAncient(this.game, id)); }
-  trader() { const first = this.game.act.haggleTalk(); this.show(() => traderCard(this.game, first)); }
+  trader() { const q = this.game.s.trader; const first = !!q && !q.met; this.game.order("trader", [], () => {}); this.show(() => traderCard(this.game, first)); }
   furniture(o) { this.show(() => furnitureCard(this.game, o)); }
   /** Barra do modo obra; null a esconde. */
   tools(q) { const el = this.$("tools"); el.hidden = !q; this.root.classList.toggle("designing", !!q); if (!q) { this.dirty = true; return; } const x = el.querySelector(".tool-list")?.scrollLeft; el.innerHTML = toolsBar(this.game, q); const list = el.querySelector(".tool-list"); if (this.toolTab === q.tab && x) list.scrollLeft = x; this.toolTab = q.tab; const on = list.querySelector(".on"); if (on) { if (on.offsetLeft < list.scrollLeft) list.scrollLeft = on.offsetLeft; else if (on.offsetLeft + on.offsetWidth > list.scrollLeft + list.clientWidth) list.scrollLeft = on.offsetLeft + on.offsetWidth - list.clientWidth; } }
@@ -175,7 +168,6 @@ export class UI {
     const guest = s.people.find((p) => p.guest); if (guest) tips.push(`${guest.name} está de passagem, junto ao fogo.`); if (s.trader && !s.trader.met) tips.push("Um mascate parou no seu acampamento.");
     const idle = s.people.filter((p) => p.boss === you.id && (!p.task || p.why)); if (idle.length) tips.push(idle.length === 1 ? `${idle[0].name} ${idle[0].task ? `parou: ${idle[0].why}` : "espera uma tarefa"}.` : `${idle.length} ajudantes estão parados.`);
     if (you.parcel) { const h = you.parcel.until - s.t; tips.push(h > 0 ? `Pacote para ${s.nameOf(s.building(you.parcel.to))}: ${num(h, 1)} h.` : "O pacote está atrasado."); }
-    if (this.waiting) tips.push("Conecte um controle para o jogador 2.");
     const goal = goalNow(s); this.html("tracker", (goal ? `<div class="goal"><b>${goal.text}</b><span>${goal.of > 1 ? `${num(Math.floor(goal.n))}/${goal.of} ` : ""}${Object.entries(goal.prize).map(([id, n]) => `${icon(id)}${n}`).join(" ")}</span>${goal.of > 1 ? meter(goal.n / goal.of) : ""}</div>` : "") + tips.slice(0, this.touching && !this.wide ? 1 : 4).map((t) => `<div class="tip">${t}</div>`).join("") + near(s, this.touching && !this.wide ? 1 : 2).map((q) => `<div><span>${q.state === "idea" ? `Ideia: ${q.d.name}. Abra Descobertas e experimente.` : `Pista: ${q.d.name}`}</span>${q.state === "idea" ? "" : meter(q.k)}</div>`).join(""));
   }
 
@@ -232,18 +224,38 @@ export class UI {
 
   title() {
     this.root.classList.add("in-title"); const old = readSave(); const you = old?.society.people.find((p) => p.id === old.society.youId); const n = old?.society.people.length;
-    this.screen("title", `<h1>As Minas<br>de Eldor</h1><p class="lead">Um mundo selvagem e as suas mãos. O que vier depois, do primeiro fogo à primeira fábrica, é você quem descobre e constrói.</p>${you ? `<div class="row"><button class="primary" data-menu="load">Continuar com ${esc(you.name)}</button>${old.second ? '<button data-menu="load" data-two="1">Continuar em dois</button>' : ""}<button data-menu="fresh">Novo jogo</button></div><p class="hint">Dia ${Math.floor(old.society.t / 24) + 1}, ${n > 1 ? `${n} pessoas` : "sozinho no mato"}, ${old.society.techs.length} descobertas</p>` : '<div class="row"><button class="primary" data-menu="fresh">Novo jogo</button></div>'}${controls()}`, "title");
+    this.screen("title", `<h1>As Minas<br>de Eldor</h1><p class="lead">Um mundo selvagem e as suas mãos. O que vier depois, do primeiro fogo à primeira fábrica, é você quem descobre e constrói.</p>${you ? `<div class="row"><button class="primary" data-menu="load">Continuar com ${esc(you.name)}</button><button data-menu="fresh">Novo jogo</button><button data-menu="enter">Entrar no jogo</button></div><p class="hint">Dia ${Math.floor(old.society.t / 24) + 1}, ${n > 1 ? `${n} pessoas` : "sozinho no mato"}, ${old.society.techs.length} descobertas</p>` : '<div class="row"><button class="primary" data-menu="fresh">Novo jogo</button><button data-menu="enter">Entrar no jogo</button></div>'}<p class="hint">Entrar no jogo: digite o código de quem já está jogando e viva no mesmo mundo, cada um no seu aparelho.</p>${controls()}`, "title");
   }
-  form(id, name = "Kael", sex = "m") { return `<form id="new"><label>Nome <input name="name" value="${name}" maxlength="14" autocomplete="off"></label><fieldset><legend>Aparência</legend><label><input type="radio" name="sex" value="m" ${sex === "m" ? "checked" : ""}> Cabelo curto</label><label><input type="radio" name="sex" value="f" ${sex === "f" ? "checked" : ""}> Cabelo longo</label></fieldset></form>`; }
-  fresh() { this.screen("title", `<h2>Quem é você?</h2>${readSave() ? '<p class="lead">Começar de novo apaga o jogo salvo neste navegador.</p>' : ""}${this.form()}<div class="row"><button class="primary" data-menu="create">Acordar no mato</button><button data-menu="title">Voltar</button></div><p class="hint">Para jogar em dois, comece e escolha “Jogar em 2” no menu de pausa.</p>`, "title"); }
+  form(id, name = "Kael", sex = "m") { return `<form id="new"><label>Nome <input name="name" value="${esc(name)}" maxlength="14" autocomplete="off"></label><fieldset><legend>Aparência</legend><label><input type="radio" name="sex" value="m" ${sex === "m" ? "checked" : ""}> Cabelo curto</label><label><input type="radio" name="sex" value="f" ${sex === "f" ? "checked" : ""}> Cabelo longo</label></fieldset></form>`; }
+  fresh() { this.screen("title", `<h2>Quem é você?</h2>${readSave() ? '<p class="lead">Começar de novo apaga o jogo salvo neste navegador.</p>' : ""}${this.form()}<div class="row"><button class="primary" data-menu="create">Acordar no mato</button><button data-menu="title">Voltar</button></div><p class="hint">Para chamar amigos, comece e escolha “Jogar online” no menu de pausa.</p>`, "title"); }
   create() { const f = new FormData(this.$("new")); const g = this.game.game; g.erase(); g.start(false, { name: (f.get("name") || "").trim() || "Kael", sex: f.get("sex") }); }
-  load(d) { this.game.game.start(true, {}, d.two ? true : null); }
+  load() { this.game.game.start(true); }
+
+  /* ---------- Jogo pela internet ---------- */
+  enter(d = {}) {
+    const last = remembered(); const f = this.form("enter", last.name || "Mira", last.sex || "f").replace(/<\/form>$/, "").replace('<form id="new">', `<form id="new"><label>Código da sessão <input name="code" class="code" value="${cleanCode(d.code || last.code || "")}" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC234"></label>`);
+    this.screen("title", `<h2>Entrar no jogo</h2><p class="lead">Peça o código a quem criou a sessão. Ele aparece no menu de pausa, em “Jogar online”.</p>${f}</form><p id="enter-state" class="warn" role="status">${esc(d.why || "")}</p><div class="row"><button class="primary" data-menu="knock">Entrar</button><button data-menu="title">Voltar</button></div><p class="hint">O mundo fica salvo com quem criou a sessão, e o seu personagem espera lá por você. O seu próprio jogo salvo não é alterado.</p>`, "title"); this.$("new").onsubmit = (e) => { e.preventDefault(); this.knock(); };
+  }
+  async knock() {
+    if (this.knocking) return; const f = new FormData(this.$("new")); const who = { name: (f.get("name") || "").trim() || "Mira", sex: f.get("sex") }; const code = cleanCode(f.get("code") || ""); const el = this.$("enter-state"); const say = (t) => { el.textContent = t; };
+    if (code.length !== 6) { say("O código tem 6 letras e números."); return; } remember({ ...who, code }); this.knocking = true; el.className = "hint"; try { await this.game.game.enter(code, who, say); } catch (e) { el.className = "warn"; say(e.message); } finally { this.knocking = false; }
+  }
+  /** Tela de quem abriu a sessão: o código, quem está dentro e como encerrar. */
+  online() {
+    const q = this.game.game.open(); if (!q) return; const list = q.guests(); this.netKey = q.key();
+    this.screen("online", `<h2>Jogar online</h2><p class="lead">Passe este código aos seus amigos. No aparelho deles, é só escolher “Entrar no jogo” na tela inicial.</p><div class="pass" aria-label="Código da sessão">${q.code}</div><p class="hint" role="status">${q.state}</p><h3>Na sessão (${list.length + 1} de ${q.max})</h3><ul class="plain wide"><li><span>${esc(this.game.s.you.name)}</span><small>você, criou a sessão</small></li>${list.map((p) => `<li><span>${esc(p.name)}</span><button data-menu="kick" data-id="${p.id}">Tirar</button></li>`).join("")}</ul><div class="row"><button class="primary" data-menu="resume">Voltar ao jogo</button><button data-menu="copy">Copiar código</button><button data-menu="shut">Encerrar sessão</button></div><p class="hint">Deixe este jogo aberto: o mundo roda no seu aparelho e, com convidados, não para quando você abre o menu. Cada um tem mochila, casa e dinheiro próprios; as descobertas são de todos.</p>`);
+  }
+  copy() { navigator.clipboard?.writeText(this.game.game.session.code).then(() => this.toast("Código copiado."), () => this.toast("Não deu para copiar. Anote o código.")); }
+  kick(d) { this.game.game.session?.kick(+d.id); this.online(); }
+  shut() { const g = this.game.game; g.session?.close(); g.session = null; g.invite = null; g.save(); this.resume(); this.toast("Sessão encerrada. O código antigo não vale mais."); }
+  /** Avisos da sessão: quem entrou, quem saiu, conexão. */
+  netChanged() { this.dirty = true; if (this.modal === "online") this.online(); }
   begin() { this.menus(); this.$("toasts").innerHTML = ""; this.deviceChanged(); this.root.classList.remove("in-title"); this.modal = null; this.heir = false; this.queue = []; this.$("overlay").innerHTML = ""; this.last = {}; this.closePanels(); }
   intro() { this.message(`Você é ${this.game.s.you.name}`, "Você acorda sozinho, sem casa, sem ferramentas e sem nada no bolso. Há galhos e pedras soltas pelo chão, frutas nos arbustos e um rio por perto. Junte um pouco de tudo: as ideias vêm do que passa pelas suas mãos, e aparecem em Descobertas. Siga a meta no canto da tela: cada uma dá um prêmio. Um velho anda por perto e sabe muita coisa. E antes da noite, tenha um fogo."); }
-  pause() { this.closePanels(); this.screen("pause", `<h2>Pausa</h2><div class="row"><button class="primary" data-menu="resume">Continuar</button><button data-menu="keep">Salvar</button>${this.game.renderer.is3d ? `<button data-menu="flip">Câmera ${this.game.camera.behind ? "de cima" : "de trás"}</button>` : ""}<button data-menu="sound">${this.game.audio.muted ? "Ligar" : "Desligar"} som</button>${this.game.game.seats.length > 1 ? `<button data-menu="part">Tirar o jogador 2</button>` : `<button data-menu="pair">Jogar em 2</button>`}<button data-menu="leave">Salvar e sair</button></div><p class="hint">O jogo também salva sozinho a cada 45 segundos e quando você dorme.</p>${controls()}`); }
-  pair() { this.screen("pause", `<h2>Jogar em dois</h2><p class="lead">A tela se divide. O jogador 2 usa um controle; com dois controles, cada um fica com o seu. Personagem, mochila, casa e dinheiro são separados; o mundo e as descobertas são os mesmos.</p>${this.game.game.second ? "" : this.form("pair", "Mira", "f")}<div class="row"><button class="primary" data-menu="joinTwo">Entrar</button><button data-menu="pause">Voltar</button></div>`); }
-  joinTwo() { const f = this.$("new") && new FormData(this.$("new")); const g = this.game.game; this.resume(); g.join(f ? { name: (f.get("name") || "").trim() || "Mira", sex: f.get("sex") } : {}); }
-  part() { this.resume(); this.game.game.part(); }
+  pause() {
+    this.closePanels(); const g = this.game.game; const far = !!g.link; const pad = `${this.game.renderer.is3d ? `<button data-menu="flip">Câmera ${this.game.camera.behind ? "de cima" : "de trás"}</button>` : ""}<button data-menu="sound">${this.game.audio.muted ? "Ligar" : "Desligar"} som</button>`;
+    this.screen("pause", `<h2>${g.online ? "Menu" : "Pausa"}</h2><div class="row"><button class="primary" data-menu="resume">Continuar</button>${far ? "" : `<button data-menu="online">Jogar online${g.session ? ` (${g.session.guests().length + 1})` : ""}</button><button data-menu="keep">Salvar</button>`}${pad}<button data-menu="leave">${far ? "Sair da sessão" : "Salvar e sair"}</button></div><p class="hint">${far ? `Você está na sessão ${g.link.code}, no mundo de ${esc(g.link.owner)}. Ele fica salvo no aparelho dessa pessoa, e o seu personagem espera por você.` : `O jogo também salva sozinho a cada 45 segundos e quando você dorme.${g.session ? " Com a sessão aberta, o mundo continua enquanto houver convidados." : ""}`}</p>${controls()}`);
+  }
   keep() { this.toast(this.game.save() ? "Progresso salvo." : "O navegador bloqueou o salvamento."); }
   sound() { this.game.audio.toggle(); this.pause(); }
   leave() { this.game.save(); this.game.game.leave(); }
@@ -255,6 +267,9 @@ export class UI {
     this.closePanels();
     this.screen("heir", `<h2>${esc(s.you.name)} descansou aos ${Math.floor(s.you.age)} anos</h2><p class="lead">A vida segue. Quem continua esta história?</p><div class="heirs">${list.map((p) => `<button data-menu="choose" data-id="${p.id}">${face(p, s.era)}<b>${esc(p.name)}</b><span>${Math.floor(p.age)} anos, ${p.parents.includes(s.youId) ? "da sua família" : "da comunidade"}</span></button>`).join("")}</div><p class="hint">Filhos herdam 95% do dinheiro e metade da experiência. Outros herdam 80% e um terço.</p>`);
   }
-  choose(d) { const p = this.game.s.person(+d.id); this.heir = false; this.game.inherit(p); this.resume(); this.last = {}; this.toast(`Agora você é ${p.name}.`); }
+  choose(d) { const p = this.game.s.person(+d.id); this.heir = false; this.game.order("heir", [p.id]); this.resume(); this.last = {}; this.toast(`Agora você é ${p.name}.`); }
 }
+const ME = "minegame-online";
+const remembered = () => { try { return JSON.parse(localStorage.getItem(ME)) || {}; } catch { return {}; } };
+const remember = (d) => { try { localStorage.setItem(ME, JSON.stringify({ ...remembered(), ...d })); } catch { /* armazenamento bloqueado */ } };
 export { btn, num };
